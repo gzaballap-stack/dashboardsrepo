@@ -121,6 +121,9 @@ prices, how far they travel, the client's name as a GHL staff user.
    appointments, contractor state, company note, starting prices.
 4. Contractor GHL user ID: the client's staff user (same person chosen on the
    calendar).
+5. **Assign To Contractor step — always set it (owner, 2026-12-03):** open the
+   step → Users field ⋮ → **Standard** → pick the client's owner's user (their
+   name from the form/survey). The template does not do it for you.
 
 ### A5. "Ultimate" sub-account — phone number
 1. Phone System → add a new number. Same **area code** as A1 (filter so it is
@@ -269,7 +272,7 @@ they cost, what is still unpublished, and anything skipped or uncertain.
   · Owner First Name) → *Update Tracking Client Field* (Client Name = the
   contact's company name, nothing to change) → *Update Contact Timezone*
   (template is Chicago — set the client's) → *Remove Assigned User* →
-  *Assign To Contractor* (the client's user). Blank answers: clear the
+  *Assign To Contractor* (Users ⋮ → **Standard** → the owner's user — always). Blank answers: clear the
   placeholder rather than leave it.
 - Existing clients' copies are named `<Client> Fill In Data`.
 - **Ready, after buying:** the list needs a reload to show the new number
@@ -327,8 +330,8 @@ they cost, what is still unpublished, and anything skipped or uncertain.
   The sticky note's "Workflow Contact branch" and "Googlesheet action" are not
   in the template any more. Its trigger is Facebook Lead Form, Page "Any" —
   must be set to the client's page before publishing.
-- **Assign To Contractor** uses the contact's Contractor GHL User ID field —
-  nothing to change.
+- **Assign To Contractor** must be set by hand (owner, 2026-12-03 — it was
+  missed once): Users ⋮ → **Standard** → select the owner's user.
 - **Funnel:** Sites → Funnels → 1. Landing Pages → row ⋮ → **Clone** (asks the
   name). The cloned pages come out named `Home Page Clone`, `Booking Page
   Clone`, `Thank You Page Clone (Clone)`: in the editor's page menu (top

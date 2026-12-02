@@ -231,8 +231,10 @@ Replacing a burned number later: see `PHONE-NUMBER-CYCLING.md`.
    - *Update Tracking Client Field* — leave.
    - *Update Contact Timezone* — set to the client's timezone (template is
      Chicago).
-   - *Remove Assigned User* — leave. *Assign To Contractor* — the client's user
-     (it reads the Contractor GHL User ID; usually nothing to change).
+   - *Remove Assigned User* — leave.
+   - **Assign To Contractor — always set it** (owner, 2026-12-03; it was
+     missed once): open the step → Users field ⋮ → **Standard** → select the
+     client's owner's user (their name from the survey). Save action.
 3. Save. Draft until go-live.
 
 ### 7.4 SMS pair (SMS clients only — Ultimate → Automation → SMS Stuff → SMS Client Folder)
