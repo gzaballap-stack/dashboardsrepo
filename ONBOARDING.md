@@ -457,6 +457,19 @@ B2C Creative Hub → **Preview** → **Build (Paused)**. Then fix the form by ha
   it from the account library in the draft. A duplicated video ad only takes an
   image after removing the media and choosing Add image.
 - Leave PAUSED. Publishing/turning on is the owner's yes (Section 9).
+- **Learned on Capital Remodeling (2026-12-04):**
+  - A new page must accept **Lead Ad Terms** before any lead ad set can be
+    made (`facebook.com/ads/leadgen/tos?page_id=<page>`) — the owner's click.
+  - Campaign and ad set can be made by API (several custom locations in one
+    ad set work), but **ads cannot**: the dashboard's Meta app is in
+    development mode ("creative post was created by an app in development
+    mode"). Copy the media in by API, then build each ad in Ads Manager
+    (Create → existing ad set). Drafts can't be duplicated.
+  - In each ad, **Instagram profile** defaults to an unrelated account
+    (renzogracieutah). Set it to **Use Facebook Page**; it only sticks after
+    the text/media are done and the editor is reloaded.
+  - Profile picture and cover can't be set by API with the page's partial
+    access — do them in the browser as Gonzalo, switched into the page.
 
 ---
 
