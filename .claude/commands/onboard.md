@@ -139,7 +139,8 @@ Automation → **SMS Stuff** → the SMS client folder. Duplicate both templates
   branch change the tag to the exact company name. **From number** = the number
   bought in A5.
 - **SMS: CLIENTNAME No Response**: open the condition, on the tags branch delete
-  the **Tomsi Media** tag and add the client's tag. **From number** = the A5
+  the **Tomsi Media** tag and add the client's tag. Keep the second line
+  **Tags does not include `did not book appt`** (owner, 2026-12-03). **From number** = the A5
   number.
 
 Tracking and the rest are automatic once the onboarding form is in.

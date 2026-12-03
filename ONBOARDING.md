@@ -244,6 +244,9 @@ Duplicate both:
   `tomsi media` for the client's tag.
 - `SMS: CLIENTNAME No Response` → `SMS: <Client> No Response`. Open
   *Condition* → on **Branch** delete `tomsi media`, add the client's tag.
+  Leave the second line, **Tags does not include `did not book appt`**
+  (owner, 2026-12-03 — stops the text going to people who already talked to
+  us and asked for a call back). Every live client's copy has it.
 - In **each**: the From number is not in the SMS steps — it's the workflow's
   **Settings tab → Sender details → From number** → pick the 7.2 number
   (saves by itself).
