@@ -259,7 +259,10 @@ they cost, what is still unpublished, and anything skipped or uncertain.
   a second).
 - **Duplicating a workflow:** scroll the list right → row ⋮ → Duplicate
   workflow → it asks for the name there (type the final name; no "Copy" to
-  clean up). The copy lands in the same folder as a Draft.
+  clean up). The copy is a Draft and can land at the top level (Home),
+  not in the template's folder (Capital Remodeling, 2026-12-07) — after
+  duplicating, row ⋮ → Move to folder → the template's folder (Fill In Data /
+  New Lead → New Lead Stuff; Send Message To Contractor → Qualified Lead Stuff).
 - **The workflow editor sits in a frame** the page tools cannot read: work from
   screenshots. Click a value, Cmd+A, type — one field at a time works.
 - **Fill In Data (A4), what is really in it:** trigger *Contact Tag* (template
