@@ -31,10 +31,16 @@ type Status = {
 type Enrolling = { key: CryptoKey; made?: { credential_id: string; output: BufferSource | null } };
 
 const ACTION: Record<string, string> = {
-  saved: "Saved", replaced: "Replaced", revealed: "Opened", denied: "Refused", deleted: "Deleted",
-  failed: "Failed attempt", attempted: "Tried to open (result unknown)",
+  saved: "Saved", replaced: "Replaced", revealed: "Opened", denied: "not an admin", deleted: "Deleted",
+  failed: "Wrong password", attempted: "result unknown",
 };
 const ACTION_COLOR: Record<string, string> = { denied: "#b91c1c", failed: "#b91c1c", attempted: "#b45309" };
+/** The card history, in three lists: who opened it, who tried and failed, and the rest. */
+const HISTORY_GROUPS: { title: string; actions: string[]; showAction: boolean }[] = [
+  { title: "Opened By", actions: ["revealed"], showAction: false },
+  { title: "Failed Attempts", actions: ["failed", "attempted", "denied"], showAction: false },
+  { title: "Saved, Replaced or Deleted", actions: ["saved", "replaced", "deleted"], showAction: true },
+];
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 async function call(body: Record<string, unknown>) {
@@ -680,11 +686,23 @@ export default function CardVaultPanel({ clientId, pastId }: {
         {!!status.history?.length && (
           <details className="mt-2">
             <summary className="text-xs cursor-pointer" style={{ color: "#949494" }}>{several ? "Who Has Touched These Cards" : "Who Has Touched This Card"}</summary>
-            <ul className="mt-1 space-y-0.5">
-              {status.history.map((h, i) => (
-                <li key={i} className="text-xs" style={{ color: ACTION_COLOR[h.action] ?? "#4a4a4a" }}>{ACTION[h.action] ?? h.action} by {h.user_name} · {when(h.at)}</li>
-              ))}
-            </ul>
+            {HISTORY_GROUPS.map(g => {
+              const rows = status.history!.filter(h => g.actions.includes(h.action));
+              return (
+                <div key={g.title} className="mt-2">
+                  <p className="text-xs font-semibold" style={{ color: "#4a4a4a" }}>{g.title}</p>
+                  {!rows.length ? <p className="text-xs" style={{ color: "#949494" }}>None</p> : (
+                    <ul className="mt-0.5 space-y-0.5">
+                      {rows.map((h, i) => (
+                        <li key={i} className="text-xs" style={{ color: ACTION_COLOR[h.action] ?? "#4a4a4a" }}>
+                          {g.showAction ? `${ACTION[h.action] ?? h.action} by ` : ""}{h.user_name}{!g.showAction && h.action !== g.actions[0] ? ` (${ACTION[h.action] ?? h.action})` : ""} · {when(h.at)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
           </details>
         )}
       </div>

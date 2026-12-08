@@ -12,6 +12,10 @@ the server cannot know whether the password was right).
   reported → stays "Tried to open (result unknown)", amber — so skipping the
   report cannot hide an opening. Only the same user's own entry, once, within
   the hour. The hourly limit counts all three.
+- The card's history is shown as three separate lists — **Opened By**, **Failed
+  Attempts** (wrong password; "result unknown"; "not an admin" = Refused), and
+  Saved / Replaced / Deleted — each fetched apart (12 each) so one never crowds
+  out another.
 - Needs `migrations/card_vault_log_attempts.sql` (wider action check): **run on
   V1 2026-12-09**. Not on V2 (token can't reach it) — there the insert of
   `attempted` fails and it logs `revealed` as before.

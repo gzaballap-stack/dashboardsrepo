@@ -244,9 +244,12 @@ export async function cardVaultGet(ctx: AuthContext, clientId: string | null, pa
   const cards = (await readCards(ctx, owner)).map(summary);
   let history: Row[] = [];
   if (me.admin) {
-    const { data: rows } = await ctx.service.from('card_vault_log')
-      .select('user_name, action, at').eq(owner.col, owner.id).order('at', { ascending: false }).limit(12);
-    history = (rows ?? []) as Row[];
+    // Openings, failed attempts and everything else are fetched apart, so a
+    // run of one never pushes the others off the list (shown apart too).
+    const groups = [['revealed'], ['failed', 'attempted', 'denied'], ['saved', 'replaced', 'deleted']];
+    const lists = await Promise.all(groups.map(actions => ctx.service.from('card_vault_log')
+      .select('user_name, action, at').eq(owner.col, owner.id).in('action', actions).order('at', { ascending: false }).limit(12)));
+    history = lists.flatMap(l => (l.data ?? []) as Row[]).sort((x, y) => String(y.at).localeCompare(String(x.at)));
   }
   return json({ ...base, cards, max_cards: MAX_CARDS, card: cards[0] ?? null, history });
 }
