@@ -915,3 +915,10 @@ alter table card_vault_past enable row level security;
 revoke all on card_vault_past from anon, authenticated;
 alter table card_vault_log add column if not exists past_id uuid;
 create index if not exists card_vault_log_past_idx on card_vault_log (past_id, at desc);
+
+-- Card vault log (NOTES.md 2026-12-09): an opening is logged as 'attempted'
+-- when the locked card is handed out, then turned into 'revealed' (it opened)
+-- or 'failed' (wrong password / fingerprint) by the browser that tried.
+alter table card_vault_log drop constraint if exists card_vault_log_action_check;
+alter table card_vault_log add constraint card_vault_log_action_check
+  check (action in ('saved', 'replaced', 'revealed', 'denied', 'deleted', 'vault_set', 'password_changed', 'fingerprint_added', 'fingerprint_removed', 'recovery_set', 'password_reset', 'attempted', 'failed'));

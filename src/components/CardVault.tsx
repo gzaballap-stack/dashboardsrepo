@@ -30,7 +30,11 @@ type Status = {
 /** Turning fingerprint unlock on, part-way: the opened key, then the passkey this device made. */
 type Enrolling = { key: CryptoKey; made?: { credential_id: string; output: BufferSource | null } };
 
-const ACTION: Record<string, string> = { saved: "Saved", replaced: "Replaced", revealed: "Opened", denied: "Refused", deleted: "Deleted" };
+const ACTION: Record<string, string> = {
+  saved: "Saved", replaced: "Replaced", revealed: "Opened", denied: "Refused", deleted: "Deleted",
+  failed: "Failed attempt", attempted: "Tried to open (result unknown)",
+};
+const ACTION_COLOR: Record<string, string> = { denied: "#b91c1c", failed: "#b91c1c", attempted: "#b45309" };
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 async function call(body: Record<string, unknown>) {
@@ -42,6 +46,11 @@ async function call(body: Record<string, unknown>) {
     return { error: "Could not reach the server" };
   }
 }
+/** Tell the vault log whether the card just handed out opened (true) or not (wrong password / fingerprint). */
+async function report(logId: unknown, ok: boolean) {
+  if (typeof logId === "string") await call({ action: "opened", log_id: logId, ok });
+}
+
 /**
  * Whose card it is: a roster client, or a past client — someone kept off the
  * roster whose survey is on file (the id is that survey's).
@@ -138,12 +147,24 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** A password box with the usual eye inside it to show or hide what was typed. */
 function Secret({ id, label, value, onChange, autoFocus = false }: { id: string; label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  const [visible, setVisible] = useState(false);
   return (
     <div>
       <label htmlFor={id} className="block text-xs font-semibold mb-1.5" style={{ color: "#4a4a4a" }}>{label}</label>
-      <input id={id} type="password" autoFocus={autoFocus} autoComplete="off" data-lpignore="true" data-1p-ignore value={value} onChange={e => onChange(e.target.value)}
-        className="w-full px-3 py-1.5 rounded-lg text-sm outline-none" style={INPUT} />
+      <div className="relative">
+        <input id={id} type={visible ? "text" : "password"} autoFocus={autoFocus} autoComplete="off" data-lpignore="true" data-1p-ignore spellCheck={false} value={value} onChange={e => onChange(e.target.value)}
+          className="w-full pl-3 pr-9 py-1.5 rounded-lg text-sm outline-none" style={INPUT} />
+        <button type="button" onClick={() => setVisible(v => !v)} aria-label={visible ? "Hide password" : "Show password"} title={visible ? "Hide password" : "Show password"}
+          className="absolute inset-y-0 right-0 flex items-center justify-center px-2.5" style={{ color: "#767676" }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+            <circle cx="12" cy="12" r="3" />
+            {visible && <path d="M4 4l16 16" />}
+          </svg>
+        </button>
+      </div>
     </div>
   );
 }
@@ -354,10 +375,17 @@ export default function CardVaultPanel({ clientId, pastId }: {
       const r = await call({ action: "open", ...ownerParam(owner), slot: at });
       if (r.error || !r.envelope || !r.key) setError(r.error ?? "Could not fetch the card");
       else {
-        const card = await openCard(r.key as KeyMaterial, pw.current, r.envelope as Envelope, lockedTo(owner));
+        let card: CardInput;
+        try {
+          card = await openCard(r.key as KeyMaterial, pw.current, r.envelope as Envelope, lockedTo(owner));
+        } catch (e) {
+          await report(r.log_id, false);
+          throw e;
+        }
+        await report(r.log_id, true);
         reset(); setShown(card); setLeft(SHOW_SECONDS); setReloads(n => n + 1);
       }
-    } catch (e) { fail(e, "Could not open the card"); setPw(p => ({ ...p, current: "" })); }
+    } catch (e) { fail(e, "Could not open the card"); setPw(p => ({ ...p, current: "" })); setReloads(n => n + 1); }
     setBusy(false);
   }
 
@@ -373,9 +401,16 @@ export default function CardVaultPanel({ clientId, pastId }: {
       const touch = await touchPasskey(mine);
       const r = await call({ action: "open", ...ownerParam(owner), slot: s, credential_id: touch.credential_id });
       if (r.error || !r.envelope || !r.passkey) throw new Error(r.error ?? "Could not fetch the card");
-      const card = await openCardWithPasskey(r.passkey as PasskeyWrap, touch.output, r.envelope as Envelope, lockedTo(owner));
+      let card: CardInput;
+      try {
+        card = await openCardWithPasskey(r.passkey as PasskeyWrap, touch.output, r.envelope as Envelope, lockedTo(owner));
+      } catch (e) {
+        await report(r.log_id, false);
+        throw e;
+      }
+      await report(r.log_id, true);
       reset(); setShown(card); setLeft(SHOW_SECONDS); setReloads(n => n + 1);
-    } catch (e) { setMode("ask"); fail(e, FINGERPRINT_FAILED); }
+    } catch (e) { setMode("ask"); fail(e, FINGERPRINT_FAILED); setReloads(n => n + 1); }
     setBusy(false);
   }
 
@@ -520,7 +555,7 @@ export default function CardVaultPanel({ clientId, pastId }: {
               <div className="flex-1" style={{ minWidth: 0 }}>
                 <Secret id={`vault-pw-${uid}`} label="Vault Password" value={pw.current} onChange={v => { setError(null); setPw(p => ({ ...p, current: v })); }} autoFocus />
               </div>
-              <button type="submit" disabled={busy || !pw.current} className={btn} style={{ ...black, opacity: busy || !pw.current ? 0.4 : 1 }}>{busy ? "Opening…" : "Show"}</button>
+              <button type="submit" disabled={busy || !pw.current} className={btn} style={{ ...black, opacity: busy || !pw.current ? 0.4 : 1 }}>{busy ? "Opening…" : "Submit"}</button>
               <button type="button" className="text-xs px-1 pb-2" style={{ color: "#767676" }} onClick={reset}>Cancel</button>
             </div>
             <p className="text-xs mt-1.5" style={{ color: "#949494" }}>
@@ -647,7 +682,7 @@ export default function CardVaultPanel({ clientId, pastId }: {
             <summary className="text-xs cursor-pointer" style={{ color: "#949494" }}>{several ? "Who Has Touched These Cards" : "Who Has Touched This Card"}</summary>
             <ul className="mt-1 space-y-0.5">
               {status.history.map((h, i) => (
-                <li key={i} className="text-xs" style={{ color: h.action === "denied" ? "#b91c1c" : "#4a4a4a" }}>{ACTION[h.action] ?? h.action} by {h.user_name} · {when(h.at)}</li>
+                <li key={i} className="text-xs" style={{ color: ACTION_COLOR[h.action] ?? "#4a4a4a" }}>{ACTION[h.action] ?? h.action} by {h.user_name} · {when(h.at)}</li>
               ))}
             </ul>
           </details>

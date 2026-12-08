@@ -180,6 +180,22 @@ async function logFor(ctx: AuthContext, me: { name: string }, owner: Owner, acti
   });
 }
 
+/**
+ * An opening, logged the moment the locked card is handed out — as 'attempted'.
+ * Only the browser can tell whether the password was right, so it then reports
+ * back and the same entry becomes 'revealed' or 'failed' (action 'opened').
+ * One that is never reported stays 'attempted' — still on the record.
+ * A database without 'attempted' yet (migrations/card_vault_log_attempts.sql)
+ * logs 'revealed' straight away, as before.
+ */
+async function logAttempt(ctx: AuthContext, me: { name: string }, owner: Owner): Promise<string | null> {
+  const row = { [owner.col]: owner.id, client_name: owner.name, user_id: ctx.userId, user_name: me.name, action: 'attempted' };
+  const { data, error } = await ctx.service.from('card_vault_log').insert(row).select('id').maybeSingle();
+  if (!error && data) return String((data as Row).id);
+  await logFor(ctx, me, owner, 'revealed');
+  return null;
+}
+
 async function readVault(ctx: AuthContext): Promise<{ row: (Row & Sealed) | null; error?: { message?: string } | null }> {
   const { data, error } = await ctx.service.from('card_vault_keys').select('public_key, ciphertext, iv, tag').eq('id', 1).maybeSingle();
   return { row: (data as (Row & Sealed) | null) ?? null, error };
@@ -248,6 +264,7 @@ export async function cardVaultGet(ctx: AuthContext, clientId: string | null, pa
  *      { action: 'passkey_add', credential_id, rp_id, wrapped_private, iv }      admins — fingerprint unlock on for this device
  *      { action: 'passkey_remove' }                                              admins — fingerprint unlock off (their own devices)
  *      { action: 'delete', client_id, slot? }                                    admins
+ *      { action: 'opened', log_id, ok }                                          admins — did the card just handed out open (ok: false = wrong password)
  * A slot left out is the first card (1).
  * Every card action takes `past_id` in place of `client_id` for a past client
  * (the id of their saved survey) — same rules.
@@ -344,6 +361,17 @@ export async function cardVaultPost(ctx: AuthContext, body: Row) {
     return json({ ok: true });
   }
 
+  // The browser that was handed a card reports whether it opened. Only its own
+  // entry, only once, and only within the hour it was handed out.
+  if (action === 'opened') {
+    const id = typeof body.log_id === 'string' && /^[0-9a-f-]{36}$/i.test(body.log_id) ? body.log_id : '';
+    if (!id) return bad('Unknown opening');
+    const { error } = await service.from('card_vault_log').update({ action: body.ok === true ? 'revealed' : 'failed' })
+      .eq('id', id).eq('user_id', ctx.userId).eq('action', 'attempted').gte('at', new Date(Date.now() - 3_600_000).toISOString());
+    if (error) return bad(error.message ?? 'Could not record it', 500);
+    return json({ ok: true });
+  }
+
   /* ── one client's card (a roster client, or a past client) ── */
   if (!clientId && !pastId) return bad('client_id is required');
   if (clientId && pastId) return bad('A card belongs to one client');
@@ -403,7 +431,7 @@ export async function cardVaultPost(ctx: AuthContext, body: Row) {
   if (action === 'open') {
     const since = new Date(Date.now() - 3_600_000).toISOString();
     const { data: recent } = await service.from('card_vault_log').select('id')
-      .eq('user_id', ctx.userId).eq('action', 'revealed').gte('at', since);
+      .eq('user_id', ctx.userId).in('action', ['revealed', 'attempted', 'failed']).gte('at', since);
     if ((recent ?? []).length >= OPENS_PER_HOUR) return bad('Too many cards opened in the last hour. Try again later.', 429);
 
     const { data: row } = await service.from(owner.table).select('ciphertext, iv, tag, key_version').eq(owner.col, owner.id).eq('slot', slot).maybeSingle();
@@ -420,12 +448,10 @@ export async function cardVaultPost(ctx: AuthContext, body: Row) {
       const passkey = mine ? unseal<PasskeyWrap>(mine as Sealed, passkeyBind(ctx.userId, credentialId)) : null;
       if (!passkey) return bad('Fingerprint unlock is not set up for this device — use the vault password', 404);
       await service.from('card_vault_passkeys').update({ last_used_at: new Date().toISOString() }).eq('user_id', ctx.userId).eq('credential_id', credentialId);
-      await logFor(ctx, me, owner, 'revealed');
-      return json({ envelope, passkey });
+      return json({ envelope, passkey, log_id: await logAttempt(ctx, me, owner) });
     }
 
-    await logFor(ctx, me, owner, 'revealed');
-    return json({ envelope, key: material });
+    return json({ envelope, key: material, log_id: await logAttempt(ctx, me, owner) });
   }
 
   return bad('Unknown action');

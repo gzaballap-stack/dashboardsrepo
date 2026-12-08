@@ -1,3 +1,21 @@
+## 2026-12-09 — Card vault: eye in the password box; failed openings logged as failed
+
+Owner: the Show button both showed and submitted; and the log said "Opened" for
+wrong-password attempts too (it logged when the locked card was handed out —
+the server cannot know whether the password was right).
+
+- Every vault password box has an eye inside it (show / hide what was typed);
+  the open-card button is now **Submit**.
+- Opening is logged as `attempted` when the locked card is handed out; the
+  browser then reports (`action: 'opened'`, `log_id`, `ok`) and the entry
+  becomes `revealed` (Opened) or `failed` (Failed attempt, red). Never
+  reported → stays "Tried to open (result unknown)", amber — so skipping the
+  report cannot hide an opening. Only the same user's own entry, once, within
+  the hour. The hourly limit counts all three.
+- Needs `migrations/card_vault_log_attempts.sql` (wider action check): **run on
+  V1 2026-12-09**. Not on V2 (token can't reach it) — there the insert of
+  `attempted` fails and it logs `revealed` as before.
+
 ## 2026-12-09 — Card vault: a roster client's card also goes on their Stripe customer
 
 Owner: adding a card to the vault (and the client's survey link) should put it
