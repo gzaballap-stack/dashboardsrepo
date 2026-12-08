@@ -56,6 +56,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import type { AuthContext } from './api-auth';
+import { stripePublishableKey } from './stripe';
 
 type Row = Record<string, unknown>;
 type Sealed = { ciphertext: string; iv: string; tag: string };
@@ -219,7 +220,8 @@ export async function cardVaultGet(ctx: AuthContext, clientId: string | null, pa
   const recovery = me.admin && enabled && vault.row ? await readRecovery(ctx) : null;
   const mine = me.admin && enabled && vault.row
     ? { me: { id: ctx.userId, name: me.name }, fingerprint: await myPasskeys(ctx), recovery: recovery?.ready ? !!recovery.copy : null } : {};
-  const base = { enabled, ready: true, setup: !!vault.row, public_key: vault.row?.public_key ?? null, can_reveal: me.admin, ...mine };
+  // stripe_key: lets the browser also hand a roster client's card to Stripe (lib/stripe-browser.ts).
+  const base = { enabled, ready: true, setup: !!vault.row, public_key: vault.row?.public_key ?? null, stripe_key: stripePublishableKey(), can_reveal: me.admin, ...mine };
   if (!clientId && !pastId) return json(base);
 
   const owner = pastId ? pastOwner(pastId) : clientOwner(clientId as string);

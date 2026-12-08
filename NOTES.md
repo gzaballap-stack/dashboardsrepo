@@ -1,3 +1,28 @@
+## 2026-12-09 — Card vault: a roster client's card also goes on their Stripe customer
+
+Owner: adding a card to the vault (and the client's survey link) should put it
+on the client's Stripe customer too.
+
+- The browser that locks the card for the vault also hands it **straight to
+  Stripe** with the publishable key (`src/lib/stripe-browser.ts`, POST
+  /v1/payment_methods — Stripe accepts raw cards from the browser on this
+  account; checked with a test number in live mode, which it refused only as a
+  test card). Only Stripe's `pm_…` id is sent to our server; the vault is
+  unchanged and the server still never sees a card.
+- After the vault save succeeds: `addVaultCardToStripe` (client-survey-server)
+  finds or makes the Stripe customer (`ensureStripeCustomer`), then
+  `saveCardOnCustomer` (stripe.ts) confirms a SetupIntent (bank check, no
+  charge, off-session use). It becomes the customer's default card **only if
+  they have none**. Bank wants 3-D Secure → cancelled, "send the card link".
+- Roster clients only (not past clients). Never blocks the vault save: the
+  dashboard shows the Stripe outcome under the card; the client is told nothing.
+- Vault and Stripe are not linked afterwards: deleting or replacing a vault
+  card does not remove it from Stripe.
+- `STRIPE_PUBLISHABLE_KEY` on **V1 Railway only**; given to the browser only
+  when the secret key is set and the same mode. V2 has neither → nothing sent.
+- Not run with a real card (no test keys here); request shapes checked against
+  Stripe with fake ids.
+
 ## 2026-11-24 — Client Billing: one Give Credits (the charge window), the old one removed
 
 Owner, the day after Charge Appointments shipped: the old Give Credits was the

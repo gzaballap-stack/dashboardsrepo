@@ -12,6 +12,7 @@ import {
   FINGERPRINT_FAILED, changePassword, createPasskey, createVault, fingerprintAvailable, lockCard, makeRecoveryCode, openCard, openCardWithPasskey,
   passwordProblem, resetWithRecoveryCode, touchPasskey, unlockVaultKey, wrapForPasskey, type Envelope, type KeyCopy, type KeyMaterial, type PasskeyWrap,
 } from "@/lib/vault-crypto";
+import { cardToStripe } from "@/lib/stripe-browser";
 
 const BORDER = "1px solid rgba(0,0,0,0.08)";
 const INPUT = { background: "#ffffff", border: "1px solid rgba(0,0,0,0.162)", color: "#111111" } as const;
@@ -19,7 +20,7 @@ const SHOW_SECONDS = 60;
 
 type Summary = { slot?: number; brand: string; last4: string; saved_by: string | null; saved_at: string | null };
 type Status = {
-  enabled: boolean; ready: boolean; setup?: boolean; public_key?: string | null; can_reveal?: boolean;
+  enabled: boolean; ready: boolean; setup?: boolean; public_key?: string | null; stripe_key?: string | null; can_reveal?: boolean;
   card?: Summary | null; cards?: Summary[]; max_cards?: number; history?: { user_name: string; action: string; at: string }[]; error?: string;
   // Admins only: who they are, and which of their devices open the vault by fingerprint.
   me?: { id: string; name: string }; fingerprint?: { ready: boolean; credentials: { credential_id: string; rp_id: string }[] };
@@ -69,15 +70,32 @@ export function useCardVault(): { on: boolean; waiting: boolean; admin: boolean;
   return { ...state, refresh: () => setTick(n => n + 1) };
 }
 
-/** Lock a card in this browser and save it for a client. `slot`: a number replaces that card, "new" adds one more, left out is the first card. */
-export async function saveCard(who: string | CardOwner, card: CardInput, publicKey?: string | null, slot?: number | "new"): Promise<{ card?: Summary; error?: string }> {
+/** What happened to the card in Stripe (roster clients only). null = not tried (no Stripe here). */
+export type StripeOutcome = { saved?: string; isDefault?: boolean; error?: string } | null;
+
+/** The Stripe outcome in a few words, for under the card. */
+export function stripeNote(s: StripeOutcome | undefined): { text: string; bad: boolean } | null {
+  if (!s) return null;
+  if (s.error) return { text: `Saved in the vault, but not added to Stripe: ${s.error}`, bad: true };
+  return { text: `Also added to the client's Stripe${s.isDefault ? " — it is the card charges use" : ""}.`, bad: false };
+}
+
+/**
+ * Lock a card in this browser and save it for a client. `slot`: a number replaces that card, "new" adds one more, left out is the first card.
+ * A roster client's card is also handed to Stripe from this browser and put on their Stripe customer (`stripeKey`, V1 only).
+ */
+export async function saveCard(who: string | CardOwner, card: CardInput, publicKey?: string | null, slot?: number | "new", stripeKey?: string | null): Promise<{ card?: Summary; stripe?: StripeOutcome; error?: string }> {
   const owner: CardOwner = typeof who === "string" ? { clientId: who } : who;
   try {
-    const key = publicKey ?? (await readStatus()).public_key;
+    const status = publicKey && stripeKey !== undefined ? null : await readStatus();
+    const key = publicKey ?? status?.public_key;
     if (!key) return { error: "The vault password has not been set yet" };
     const clean = tidyCard(card);
     const envelope = await lockCard(key, clean, lockedTo(owner));
-    return await call({ action: "save", ...ownerParam(owner), envelope, brand: brandOf(clean.number), last4: clean.number.slice(-4), ...(slot === undefined ? {} : { slot }) });
+    const toStripe = "clientId" in owner ? await cardToStripe(stripeKey !== undefined ? stripeKey : status?.stripe_key, clean) : {};
+    const saved = await call({ action: "save", ...ownerParam(owner), envelope, brand: brandOf(clean.number), last4: clean.number.slice(-4), ...(slot === undefined ? {} : { slot }), ...(toStripe.id ? { payment_method: toStripe.id } : {}) });
+    if (!saved.error && toStripe.error) saved.stripe = { error: toStripe.error };
+    return saved;
   } catch {
     return { error: "This browser could not lock the card" };
   }
@@ -321,10 +339,12 @@ export default function CardVaultPanel({ clientId, pastId }: {
     const problem = cardProblem(draft);
     if (problem) { setError(problem); return; }
     setBusy(true); setError(null);
-    const r = await saveCard(owner, draft, status?.public_key, slot);
+    const r = await saveCard(owner, draft, status?.public_key, slot, status?.stripe_key ?? null);
     setBusy(false);
     if (r.error) { setError(r.error); return; }
     reset(); setShown(null); setReloads(n => n + 1);
+    const note = stripeNote(r.stripe);
+    if (note) { if (note.bad) setError(note.text); else setNotice(note.text); }
   }
 
   async function reveal() {

@@ -18,7 +18,8 @@ import { randomBytes } from 'node:crypto';
 import type { AuthContext } from './api-auth';
 import { cardVaultPost, vaultEnabled } from './card-vault';
 import { SETUP_FIELDS, cleanAnswers, serviceOf, setupAnswers, setupProblem, type Answers } from './client-survey';
-import { submitSurvey, whoIs, type Outcome } from './client-survey-server';
+import { addVaultCardToStripe, submitSurvey, whoIs, type Outcome } from './client-survey-server';
+import { stripePublishableKey } from './stripe';
 import { tablesMissing } from './onboarding-server';
 
 type Service = AuthContext['service'];
@@ -99,7 +100,7 @@ export async function linkStatus(service: Service, token: unknown): Promise<Outc
     const { data } = await service.from('card_vault_keys').select('public_key').eq('id', 1).maybeSingle();
     publicKey = (data as { public_key?: string | null } | null)?.public_key ?? null;
   }
-  return { status: 200, json: { submitted: false, service: serviceOf(link.setup), card: { on: !!publicKey, public_key: publicKey } } };
+  return { status: 200, json: { submitted: false, service: serviceOf(link.setup), card: { on: !!publicKey, public_key: publicKey, stripe_key: publicKey ? stripePublishableKey() : null } } };
 }
 
 /** The client sends the survey. Page one comes from the link. */
@@ -158,5 +159,7 @@ export async function cardFromLink(service: Service, token: unknown, body: Row):
     await service.from('survey_links').update({ card_saved_at: null }).eq('id', link.id);
     return fail(String(out.error ?? 'The card could not be saved'), res.status);
   }
-  return { status: 200, json: { ok: true } };
+  // Also on their Stripe customer, if the browser handed the card to Stripe. The client is only told it worked or not.
+  const stripe = await addVaultCardToStripe(service, link.client_id, body.payment_method);
+  return { status: 200, json: { ok: true, stripe: stripe ? { saved: !stripe.error } : null } };
 }

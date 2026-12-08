@@ -14,7 +14,7 @@ import { makeSetup } from './client-setup';
 import { markClosedInGhl } from './ghl-close';
 import type { Card } from './onboarding';
 import { ensureRoster, ensureRosterFor, tablesMissing } from './onboarding-server';
-import { StripeError, createCardSetupLink, createCustomer, findCustomers, stripeStatus } from './stripe';
+import { StripeError, createCardSetupLink, createCustomer, findCustomers, saveCardOnCustomer, stripeStatus } from './stripe';
 
 type Service = AuthContext['service'];
 type Row = Record<string, unknown>;
@@ -131,6 +131,29 @@ export async function clientCardLink(service: Service, clientId: string, origin:
     return { status: 200, json: { url: await createCardSetupLink(customer.id, `${origin}/report/card-saved`) } };
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Couldn't reach Stripe", 502);
+  }
+}
+
+/**
+ * A card just saved to the card vault, also put on the client's Stripe
+ * customer (made if they have none). The browser handed the card to Stripe
+ * itself and sends only Stripe's id for it (`pm_…`) — the number never comes
+ * here. Never stops the vault save: the outcome is reported next to it.
+ */
+export async function addVaultCardToStripe(service: Service, clientId: string, paymentMethodId: unknown): Promise<{ saved?: string; isDefault?: boolean; error?: string } | null> {
+  if (typeof paymentMethodId !== 'string' || !/^pm_[A-Za-z0-9]+$/.test(paymentMethodId)) return null;
+  if (!stripeStatus().configured) return null;
+  const { data: client } = await service.from('clients').select('id, name').eq('id', clientId).maybeSingle();
+  if (!client) return { error: 'Client not found' };
+  const { data: survey } = await service.from('client_surveys').select('answers').eq('client_id', clientId).maybeSingle();
+  const a = ((survey as { answers?: Answers } | null)?.answers ?? {}) as Answers;
+  const customer = await ensureStripeCustomer(service, clientId, String(client.name ?? ''), billingEmail(a) || null, mainPhone(a) || null);
+  if (customer.error || !customer.id) return { error: customer.error ?? 'Could not set the client up in Stripe' };
+  try {
+    const r = await saveCardOnCustomer(customer.id, paymentMethodId);
+    return { saved: r.label, isDefault: r.isDefault };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't reach Stripe" };
   }
 }
 

@@ -115,6 +115,45 @@ export async function createCardSetupLink(customerId: string, returnUrl: string)
   return session.url as string;
 }
 
+/**
+ * The publishable key the browser uses to hand a card typed into the card
+ * vault straight to Stripe (the number never reaches this server). Only given
+ * out where the secret key is set, and only if both are the same mode — so
+ * never on V2, where there is no secret key.
+ */
+export function stripePublishableKey(): string | null {
+  const pk = (process.env.STRIPE_PUBLISHABLE_KEY ?? '').trim();
+  const sk = key();
+  if (!sk || !/^pk_(live|test)_[A-Za-z0-9]+$/.test(pk)) return null;
+  return pk.startsWith('pk_test_') === /^(sk|rk)_test_/.test(sk) ? pk : null;
+}
+
+/**
+ * Puts a card on a customer: a card the browser already handed to Stripe
+ * (`pm_…`) is checked with the bank (no charge) and saved for later charges.
+ * It becomes the card charges use only if the customer has none yet.
+ * Throws StripeError with Stripe's words if the bank refuses it.
+ */
+export async function saveCardOnCustomer(customerId: string, paymentMethodId: string): Promise<{ label: string; isDefault: boolean }> {
+  const si = await call('POST', '/setup_intents', {
+    customer: customerId, payment_method: paymentMethodId, confirm: true, usage: 'off_session',
+    'payment_method_types[0]': 'card', 'expand[0]': 'payment_method',
+  }, `vault-card-${paymentMethodId}`);
+  if (si?.status !== 'succeeded') {
+    if (si?.id) await call('POST', `/setup_intents/${encodeURIComponent(si.id)}/cancel`).catch(() => null);
+    throw new StripeError(si?.status === 'requires_action'
+      ? "The client's bank wants them to confirm the card themselves — send them the card link instead"
+      : 'Stripe could not check the card', true);
+  }
+  const c = await call('GET', `/customers/${encodeURIComponent(customerId)}`);
+  let isDefault = false;
+  if (!c?.invoice_settings?.default_payment_method && !c?.default_source) {
+    await call('POST', `/customers/${encodeURIComponent(customerId)}`, { invoice_settings: { default_payment_method: paymentMethodId } });
+    isDefault = true;
+  }
+  return { label: describePayment(si.payment_method), isDefault };
+}
+
 export type CustomerSummary = StripeCustomer & {
   /** What a card charge would use. null = nothing on file. */
   payment: { id: string | null; label: string } | null;

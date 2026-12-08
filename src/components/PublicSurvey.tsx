@@ -11,13 +11,14 @@ import { useEffect, useRef, useState } from "react";
 import { CARD_AFTER, CLIENT_SECTIONS, pageProblem, type Answers } from "@/lib/client-survey";
 import { EMPTY_CARD, brandOf, cardProblem, cardStarted, tidyCard, type CardInput } from "@/lib/card-format";
 import { lockCard } from "@/lib/vault-crypto";
+import { cardToStripe } from "@/lib/stripe-browser";
 import { CardFields } from "./CardVault";
 import { Field } from "./ClientSurvey";
 
 const BORDER = "1px solid rgba(0,0,0,0.08)";
 const SHADOW = "0 1px 2px rgba(0,0,0,0.03), 0 18px 40px -18px rgba(0,0,0,0.14)";
 
-type Status = { submitted?: boolean; service?: string | null; card?: { on: boolean; public_key: string | null }; error?: string };
+type Status = { submitted?: boolean; service?: string | null; card?: { on: boolean; public_key: string | null; stripe_key?: string | null }; error?: string };
 
 async function call(body: Record<string, unknown>) {
   try {
@@ -125,7 +126,9 @@ export default function PublicSurvey({ token }: { token: string }) {
       try {
         const clean = tidyCard(card);
         const envelope = await lockCard(status.card.public_key, clean, r.client_id);
-        const saved = await call({ action: "card", token, envelope, brand: brandOf(clean.number), last4: clean.number.slice(-4) });
+        // Also handed straight to Stripe from here; only Stripe's id for it is sent on.
+        const toStripe = await cardToStripe(status.card.stripe_key, clean);
+        const saved = await call({ action: "card", token, envelope, brand: brandOf(clean.number), last4: clean.number.slice(-4), ...(toStripe.id ? { payment_method: toStripe.id } : {}) });
         if (saved.error) cardError = saved.error;
       } catch {
         cardError = "This browser could not lock the card";
