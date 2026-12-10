@@ -126,10 +126,11 @@ export async function syncPhoneNumbers(service: Service, opts: { maxPages?: numb
   const maxPages = opts.maxPages ?? (stopAt ? 6 : 80);
 
   let cursor = '', pages = 0, calls = 0, reachedEnd = false;
-  for (; pages < maxPages; pages++) {
+  while (pages < maxPages) {
     const res = await ghl(`/conversations/messages/export?locationId=${LOCATION}&channel=Call&limit=${PAGE}&sortBy=createdAt&sortOrder=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, '2021-04-15');
     const messages = (res.body?.messages ?? null) as Row[] | null;
     if (!res.ok || !Array.isArray(messages)) return fail(`GoHighLevel would not hand over the calls (${res.status})`, { numbers: rows.length, calls, pages });
+    pages++;
     if (!messages.length) { reachedEnd = true; break; }
 
     const batch = new Map<string, Row>();
