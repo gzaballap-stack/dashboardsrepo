@@ -155,6 +155,34 @@ too, ask how — not confirmed yet.
 
 ---
 
+## What the 2026-12-10 run confirmed (Renown Baths, Luxury Renovations, SAS)
+
+- **The Phone System search box finds one number by its digits** (no spaces or
+  dashes). With one row showing, the ⋮ menu is always in the same place: Edit
+  Configuration, and Delete Number at the bottom. Far safer than counting rows
+  — the list reorders after every purchase and delete. After a delete the list
+  shows everything again while the search text is still there: clear it and
+  type again.
+- **The Delete window names the number** ("…the phone number +1423…?"). Read it
+  before typing `Delete`.
+- **A number shown to the owner may be gone by the time you buy.** Agree
+  beforehand to take the next one in the same area code, and report which.
+- **The pencil in the "purchase successful" window** opens the new number's
+  Edit Configuration directly. Turning Call Recording on ticks the recording
+  message by itself, every time — untick it.
+- **Workflows list:** search the workflow's full name without the `SMS:` part
+  ("Luxury Renovations No Response") so one row shows — a search with the
+  colon finds nothing. Wait for the row before clicking; a click that misses
+  followed by a click on "Settings" lands on Global Workflow Settings (leave
+  it, nothing changes).
+- **Only these had a From number**, three clients running: `SMS: … Appointment
+  Confirmed`, `SMS: … No Response`, `<Client> New Lead`. Fill In Data and Send
+  Message To Contractor had none (Renown checked; Luxury on 2026-11-24).
+- New numbers showed **A2P Verified** within about half an hour.
+- **Before deleting a `1.` number on its own** (owner's rule that day: delete
+  the `1.` once the `2.` has been in use over 8 days), check the client's New
+  Lead workflow really sends from the `2.` (Super Floor Store: it did).
+
 ## Report to the owner
 
 Plain and short: which number was deleted, which was kept as `1.`, the new

@@ -1,3 +1,31 @@
+## 2026-12-10 — Numbers rotated (Renown Baths, Luxury Renovations, SAS); advanced settings audited
+
+Owner's yes for the purchases and deletions, given in chat. Done in his Chrome
+per `PHONE-NUMBER-CYCLING.md`.
+
+| Client | New number (in use) | Kept as `1.` | Deleted |
+|---|---|---|---|
+| Renown Baths (SMS-only) | +1 747-210-0018 `Renown Baths` | — | +1 747-832-2869 |
+| Luxury Renovations | +1 423-873-7850 `2.` | +1 423-216-4002 | +1 423-205-6745 |
+| SAS Home Solutions | +1 502-864-8915 `2.` | +1 502-660-8794 | +1 502-385-3860 |
+| Super Floor Store | (unchanged, +1 936-243-5341 `2.`) | — | +1 936-251-4143 |
+
+- The three numbers quoted to the owner were gone at purchase time; the next
+  one in the same area code was bought, as agreed. $1.15 a month each.
+- Super Floor Store's `1.` went on the owner's rule "delete the `1.` for anyone
+  whose `2.` has been in use over 8 days and is not being rotated" — it was the
+  only one that fit. It now has one number.
+- Workflows switched to the new numbers (8): Appointment Confirmed + No
+  Response for all three, New Lead for Luxury and SAS. Still Published.
+- **Advanced settings audit, all 15 numbers:** every one had Call Recording on
+  with the recording message off. Whisper Message was missing on two — Luxury
+  Renovations' then-current number (+1 423-216-4002) and Everyday Bath And
+  Kitchen (+1 848-279-9316); both set to `{{contact.client_name}}` and
+  re-opened to confirm. The three new numbers got theirs (SAS copies its old
+  `{{contact.name}} from {{contact.client_name}}`) and were re-opened too.
+- Phone System: 14 numbers. The Phone Numbers page picked it all up on the
+  next sync; the four deleted numbers stay on record as retired.
+
 ## 2026-12-10 — Phone Numbers page (Clients): number health and when to rotate; a pickup is 45 s+
 
 Owner: a page under Clients that tracks every client's phone number(s), each
