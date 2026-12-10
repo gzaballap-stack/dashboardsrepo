@@ -73,6 +73,7 @@ export const CLIENTS_VIEW_ROUTES: Record<string, { slug: string; label: string }
   client_survey: { slug: "new-client-survey", label: "New Client Survey" },
   submitted_surveys: { slug: "submitted-surveys", label: "Submitted Surveys" },
   client_roster: { slug: "client-roster", label: "Client Roster" },
+  phone_numbers: { slug: "phone-numbers", label: "Phone Numbers" },
   csm_dashboard: { slug: "csm-dashboard", label: "CSM Dashboard" },
   share_reports: { slug: "share-reports", label: "Share Reports" },
 };

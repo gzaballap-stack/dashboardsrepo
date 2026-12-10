@@ -356,9 +356,9 @@ export const B2B_STAT_SOURCES: Record<string, StatSource> = {
     origin: CALLS, formula: n => `${n.dials} dials ÷ ${n.leads} leads = ${ratio(n.dials, n.leads)}`,
     parts: d => [dials(d), leads(d)],
   },
-  'Pickups (40s+)': {
-    what: 'Calls that lasted 40 seconds or more, counted as answered.',
-    origin: CALLS, formula: n => `${n.pickups} of ${n.dials} calls ran 40 seconds or longer`,
+  'Pickups (45s+)': {
+    what: 'Calls that lasted 45 seconds or more, counted as answered.',
+    origin: CALLS, formula: n => `${n.pickups} of ${n.dials} calls ran 45 seconds or longer`,
     parts: d => [dials(d, 'Pickups', e => !!e.is_pickup)],
   },
   'Pick Up Rate': {

@@ -4,6 +4,7 @@ import { validateWebhookSecret } from '@/lib/api-auth';
 import { POST as syncClient } from '@/app/api/ad-spend/sync-all/route';
 import { POST as syncB2B } from '@/app/api/b2b-ad-spend/sync-all/route';
 import { linkAdAccounts, missedSpendDays } from '@/lib/ad-account-link';
+import { syncPhoneNumbersOnce } from '@/lib/phone-numbers';
 
 // Scheduled Meta spend sync for every client with a `meta_account_id`, plus the
 // Tomsi Media (B2B) account. Replaces the 13 per-client Make spend scenarios.
@@ -68,9 +69,15 @@ export async function POST(req: Request) {
 
   const failed = Object.entries(results).filter(([, r]) => !(r as { ok: boolean }).ok);
   if (failed.length) console.warn('[cron/sync-spend] failures', JSON.stringify(Object.fromEntries(failed)));
+  // Phone Numbers rides along: the numbers and the day's calls from GHL, so a
+  // number that has stopped being answered shows without anyone opening the
+  // page. Best-effort — it must never fail the spend sync.
+  const phones = await syncPhoneNumbersOnce(service).catch(() => null);
+
   if (auto.waiting.length) console.warn('[cron/sync-spend] no ad account yet for', JSON.stringify(auto.waiting));
   return NextResponse.json({
     date, synced: Object.keys(results).length - failed.length, failed: failed.length, results,
     auto_linked: auto.linked.map(l => `${l.client_name} → ${l.account_name || l.account}`), waiting_for_account: auto.waiting, backfilled,
+    phones: phones ? { ok: phones.ok, calls: phones.calls, ...(phones.error ? { error: phones.error } : {}) } : null,
   });
 }

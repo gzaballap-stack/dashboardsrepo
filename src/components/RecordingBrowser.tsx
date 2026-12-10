@@ -23,7 +23,7 @@ type Props = { clients: Client[]; startDate: string; endDate: string };
 const OUTCOME_OPTIONS = [
   { value: "all", label: "All Recordings" },
   { value: "conversation", label: "Conversations (2m+)" },
-  { value: "pickup", label: "Pickups (40s+)" },
+  { value: "pickup", label: "Pickups (45s+)" },
 ];
 
 function fmt(s: number) {

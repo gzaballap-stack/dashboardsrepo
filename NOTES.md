@@ -1,3 +1,62 @@
+## 2026-12-10 — Phone Numbers page (Clients): number health and when to rotate; a pickup is 45 s+
+
+Owner: a page under Clients that tracks every client's phone number(s), each
+number's pickup rate, and which are under KPI and need changing. Facebook Ads
+and Both clients keep two numbers (the one in use + the previous one, kept so
+leads it already texted can still reply); SMS-only clients have one. And a
+pickup is now a call of **45 seconds or more**, not 40.
+
+- **Where the data comes from: GoHighLevel, not `events`.** A dial event never
+  said which of our numbers placed the call. The "Ultimate" sub-account
+  (`WdWjvYixD0zSLmXFUMUb`, the existing `GHL_API_KEY`) answers both halves:
+  `GET /phone-system/numbers/location/<id>` (number, friendly name, date
+  bought) and `GET /conversations/messages/export?channel=Call` (every call:
+  direction, from, to, status, `meta.call.duration`; 500 a page, newest first,
+  `nextCursor`). Nothing is typed in by hand.
+- **Tables** (`migrations/add_phone_numbers.sql`, `scripts/migrate-phone-numbers.mjs`;
+  V1 2026-12-10, **not V2**): `phone_numbers` (one per number; `gone_at` once it
+  leaves the phone system) and `phone_calls` (one per call — **only our own
+  number is stored, never the lead's**), plus `phone_number_stats(p_min_seconds)`,
+  one row per number: outbound calls and pickups over 7 / 30 days and all time,
+  inbound, and 21 days day by day. Server-only like the rest.
+- **First fill 2026-12-10:** 18 numbers, 14,691 calls (back to February 2025), 184 s.
+  After that a sync reads newest-first and stops a day past the newest call it
+  already has (a call's length is only final once it ends).
+- **Kept fresh three ways:** the scheduled spend sync calls it (3× a day), the
+  page refreshes itself when its data is over 30 minutes old, and the Refresh
+  button. `POST /api/cron/sync-phones` (admin secret; `{ full: true }` refills
+  everything) is there for a refill.
+- **Rules** (`src/lib/phone-health.ts`, pure): which number is in use = the
+  highest numbered name (`2.` over `1.`), else the newest; the rest are
+  "previous" and are not judged. A number in use is judged on the **last 7
+  days** when it placed 30+ calls, else the **last 30**, else "Too Few Calls".
+  Under the KPI = **Rotate**. A number is tied to a roster client by its
+  friendly name (`1. Greystone Design` → Greystone Design + Build; same forgiving
+  match the ad-account link uses); one that names nobody is listed as not tied
+  to a client (today: `Israel Flores`, a past client — still paid for monthly).
+- **KPI:** the owner did not name a number. It starts at **10%**
+  (`DEFAULT_PICKUP_KPI`) and an admin changes it on the page
+  (`app_settings.phone_pickup_kpi`). On day one at 10%: Renown Baths (4.9%) and
+  Luxury Renovations (9.8%) read Rotate; fleet rate over 7 days 14.0%.
+- **Permission:** new `phone_numbers` (Clients group). Admins and unrestricted
+  accounts see it; a restricted account needs it ticked in Settings > Users.
+- **Rotation dates** come from when each number was bought. An SMS-only client's
+  old number is deleted when it is cycled, so rotations before today are not on
+  record for them ("No rotation on record"); from now on a deleted number stays
+  in `phone_numbers` with `gone_at`.
+- **Pickup = 45 s+ everywhere.** `ghl-direct.ts` stamps `is_pickup` at
+  `PICKUP_SECONDS` (45) as dials arrive; labels read "Pickups (45s+)". Past
+  dials were brought into line on V1 the same day: 181 calls of 40–44 s no
+  longer count (all-time pickups 901 → 720). Reversible — the call lengths are
+  kept. `is_conversation` (120 s+) is unchanged.
+- **Not done here:** rotating a number is still the chat playbook
+  (`PHONE-NUMBER-CYCLING.md`) — the page says which, not how. The "Ready"
+  numbers the SMS blasts go out from (Gonzalo Zaballa sub-account) are a
+  different system and are not on this page.
+- Side note: the same GHL export carries a recording link for each call
+  (`attachments`, a Twilio URL). Call recordings are parked (CLAUDE.md); this is
+  the "new information" that note asks for, untested.
+
 ## 2026-12-09 — Card vault: eye in the password box; failed openings logged as failed
 
 Owner: the Show button both showed and submitted; and the log said "Opened" for

@@ -16,6 +16,7 @@ import AlertBanner, { type Alert } from "./AlertBanner";
 import NotificationBell from "./NotificationBell";
 import SetterSchedule from "./SetterSchedule";
 import ClientRoster from "./ClientRoster";
+import PhoneNumbers from "./PhoneNumbers";
 import { NewClientSurveyPage, SubmittedSurveysPage } from "./ClientSurvey";
 import UserManager from "./UserManager";
 import ZipTool from "./ZipTool";
@@ -391,12 +392,13 @@ const CLIENTS_NAV: { id: ClientsView; label: string; icon: string }[] = [
   { id: "client_survey", label: "New Client Survey", icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 12h6M9 16h4" },
   { id: "submitted_surveys", label: "Submitted Surveys", icon: "M9 12l2 2 4-4M7 3h10a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2z" },
   { id: "client_roster", label: "Client Roster", icon: NAV_ICONS.admin_clients },
+  { id: "phone_numbers", label: "Phone Numbers", icon: "M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" },
   { id: "csm_dashboard", label: "CSM Dashboard", icon: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" },
   { id: "share_reports", label: "Share Reports", icon: NAV_ICONS.admin_share },
 ];
 
 type TopSection = "clients_dashboard" | "tomsi_media" | "creative_hub" | "clients" | "tools" | "payments" | "settings";
-type ClientsView = "client_survey" | "submitted_surveys" | "client_roster" | "csm_dashboard" | "share_reports";
+type ClientsView = "client_survey" | "submitted_surveys" | "client_roster" | "phone_numbers" | "csm_dashboard" | "share_reports";
 // Both survey pages sit behind the old Onboarding permission (its id is in every account's allowed_views).
 const clientsFeature = (id: ClientsView): string => (id === "client_survey" || id === "submitted_surveys" ? "onboarding" : id);
 
@@ -1434,6 +1436,7 @@ export default function DashboardView({ initialRoute }: { initialRoute?: DashRou
           {topSection === "clients" && clientsView === "client_survey" && <NewClientSurveyPage onSeeSubmitted={() => setClientsView("submitted_surveys")} />}
           {topSection === "clients" && clientsView === "submitted_surveys" && <SubmittedSurveysPage />}
           {topSection === "clients" && clientsView === "client_roster" && <ClientRoster />}
+          {topSection === "clients" && clientsView === "phone_numbers" && <PhoneNumbers />}
           {topSection === "clients" && clientsView === "csm_dashboard" && <CSMDashboard />}
           {topSection === "clients" && clientsView === "share_reports" && <ShareReports clients={clients} />}
 
@@ -1607,7 +1610,7 @@ export default function DashboardView({ initialRoute }: { initialRoute?: DashRou
                     <KpiCard onStat={openStat} label="Speed To Lead (Min)" value={fmtDec(metrics.speed_to_lead_min)} />
                     <KpiCard onStat={openStat} label="Outbound Dials" value={fmtInt(metrics.outbound_dials)} />
                     <KpiCard onStat={openStat} label="Dials Per Lead" value={fmtDec(metrics.dials_per_lead)} />
-                    <KpiCard onStat={openStat} label="Pickups (40s+)" value={fmtInt(metrics.pickups)} />
+                    <KpiCard onStat={openStat} label="Pickups (45s+)" value={fmtInt(metrics.pickups)} />
                     <KpiCard onStat={openStat} label="Pick Up Rate" value={fmtPct(metrics.pickup_pct)} accent />
                     <KpiCard onStat={openStat} label="Conversations (2m+)" value={fmtInt(metrics.conversations)} />
                     <KpiCard onStat={openStat} label="Conversation Rate" value={fmtPct(metrics.conversation_pct)} />
@@ -1753,7 +1756,7 @@ export default function DashboardView({ initialRoute }: { initialRoute?: DashRou
                     <KpiCard label="Speed To Lead (Min)" value={fmtDec(metrics.speed_to_lead_min)} />
                     <KpiCard label="Outbound Dials" value={fmtInt(metrics.outbound_dials)} />
                     <KpiCard label="Dials Per Lead" value={fmtDec(metrics.dials_per_lead)} />
-                    <KpiCard label="Pickups (40s+)" value={fmtInt(metrics.pickups)} />
+                    <KpiCard label="Pickups (45s+)" value={fmtInt(metrics.pickups)} />
                     <KpiCard label="Pick Up Rate" value={fmtPct(metrics.pickup_pct)} accent />
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">

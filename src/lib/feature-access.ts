@@ -17,7 +17,7 @@ export type FeatureId =
   | "agent_stats" | "agent_scorecards" | "recordings"
   | "admin_agents" | "schedule"
   | "b2b_tracking" | "sms_dashboard"
-  | "onboarding" | "client_roster" | "csm_dashboard" | "share_reports"
+  | "onboarding" | "client_roster" | "phone_numbers" | "csm_dashboard" | "share_reports"
   | "zip_tool" | "task_board" | "lift_tracker" | "profit_loss" | "client_billing"
   | "admin_users";
 
@@ -52,6 +52,7 @@ export const FEATURES: { id: FeatureId; label: string; group: FeatureGroup }[] =
   { id: "creative_leaderboard", label: "Creative Leaderboard",  group: "Creative & Copy Hub" },
   { id: "onboarding",           label: "Client Surveys",        group: "Clients"           },
   { id: "client_roster",        label: "Client Roster",         group: "Clients"           },
+  { id: "phone_numbers",        label: "Phone Numbers",         group: "Clients"           },
   { id: "csm_dashboard",        label: "CSM Dashboard",         group: "Clients"           },
   { id: "share_reports",        label: "Share Reports",         group: "Clients"           },
   { id: "zip_tool",             label: "Zip Score Engine",      group: "Tools"             },
@@ -106,6 +107,7 @@ const API_GATES: { prefix: string; features: FeatureId[] }[] = [
   { prefix: "/api/watch-schedule",     features: ["schedule"] },
   { prefix: "/api/client-windows",     features: ["schedule"] },
   { prefix: "/api/onboarding",         features: ["onboarding"] },
+  { prefix: "/api/phone-numbers",      features: ["phone_numbers"] },
   { prefix: "/api/card-vault",         features: ["onboarding"] },
   { prefix: "/api/csm-dashboard",      features: ["csm_dashboard"] },
   { prefix: "/api/client-csm-status",  features: ["csm_dashboard"] },

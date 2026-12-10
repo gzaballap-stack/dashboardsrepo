@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { mapGhlAttribution } from './ghl-attribution';
 import { parseAppointmentTime } from './appointment-time';
+import { PICKUP_SECONDS } from './phone-health';
 
 // GHL workflows post straight to the app (no Make). GHL's Webhook action sends
 // its standard contact payload — flat contact fields (contact_id, first_name,
@@ -138,7 +139,7 @@ export function clientEvent(event: (typeof CLIENT_EVENTS)[number], p: GhlPayload
     const secs = Number(field(p, 'Call Duration', 'call_duration')) || 0;
     body.occurred_at = when(field(p, 'Phone Call Start Time', 'phone_call_start_time'));
     body.duration_seconds = secs;
-    body.is_pickup = secs >= 40;
+    body.is_pickup = secs >= PICKUP_SECONDS;   // 45s; was 40 until 2026-12-10
     body.is_conversation = secs >= 120;
     for (const [k, names] of Object.entries({
       call_status: ['Call Status', 'call_status'], agent_name: ['Agent Name', 'agent_name'],

@@ -465,7 +465,7 @@ export function generateDayData(
       event_type: 'dial',
       occurred_at: businessHourTs(rng, dateStr),
       duration_seconds: dur,
-      is_pickup: dur >= 40,
+      is_pickup: dur >= 45,
       is_conversation: dur >= 120,
       agent_name: pick(rng, MOCK_AGENT_NAMES),
       ghl_contact_id: `mock-${clientIndex}-${dateStr}-d${i}`,
