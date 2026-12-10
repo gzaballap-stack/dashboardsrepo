@@ -212,6 +212,9 @@ Replacing a burned number later: see `PHONE-NUMBER-CYCLING.md`.
    - Advanced Settings → tick **Whisper Message** → replace the whole box with
      `{{contact.client_name}}` (the picker inserts `undefined …` — remove it).
    - Save.
+   - **Reopen the number and check all three took** (owner, 2026-12-11:
+     numbers were being left without their Advanced Settings; the Save has
+     silently failed before). A number without them is not set up.
 
 ### 7.3 Fill In Data (Ultimate → Automation → New Lead Stuff)
 1. `1. Template Fill In Data` row ⋮ → Duplicate workflow → name

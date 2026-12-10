@@ -26,6 +26,13 @@ the owner decides when.
 
 ## Rules
 
+0. **A new number is not finished until its Advanced Settings are done**
+   (owner, 2026-12-11: numbers were being set up without them). Every number
+   bought — here or in onboarding — gets, in **Edit Configuration**: Call
+   Recording on with the "Call recording message" unticked, and on the
+   **Advanced Settings** tab the **Whisper Message** ticked with the client's
+   name in it (step 4). Then **reopen the number and look**: the Save has
+   silently not taken before. Say in the report that you checked it.
 1. **Owner's yes before buying** the new number: show the area code, the
    number and the price (about $1.15/month). Never buy twice.
 2. **Owner's yes before deleting**: name the exact number and its friendly
@@ -136,6 +143,9 @@ blast workflow (`#from:` inside its SMS text). If the owner wants that cycled
 too, ask how — not confirmed yet.
 
 ### 6. Check
+- **The new number's Advanced Settings** (Rule 0): reopen Edit Configuration
+  and confirm the friendly name, Call Recording on / recording message off,
+  and Whisper Message ticked with the right text. Not done = not finished.
 - Phone System shows exactly two numbers for the client: `1. <Company>` (the
   previously current one) and `2. <Company>` (new).
 - Every workflow on your list now shows the new number and is still

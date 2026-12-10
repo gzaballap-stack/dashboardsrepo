@@ -132,6 +132,9 @@ prices, how far they travel, the client's name as a GHL staff user.
    others). **Call recording on**, the **call-recording message off**.
 3. Advanced settings: **whisper message on**; the whisper is the contact's
    client name (merge field Contact → Client Name).
+4. **Reopen the number and check** the name, the recording settings and the
+   whisper all saved (owner, 2026-12-11: numbers were being left without
+   their advanced settings). Never skip this step.
 
 ### A6. "Ultimate" sub-account — SMS Stuff
 Automation → **SMS Stuff** → the SMS client folder. Duplicate both templates:
