@@ -1042,15 +1042,21 @@ function TodayPanel({ stripe, tick, onChanged, onOpenClient }: {
   const today0 = startOfDay(0).getTime(), yesterday0 = startOfDay(1).getTime(), sevenDays0 = startOfDay(6).getTime();
   // The billing week, as days: Sunday to Saturday.
   const weekFirst = ymd(startOfWeek()), weekLast = ymd(new Date(startOfWeek(-1).getTime() - 43_200_000));
+  const todayDay = ymd(new Date());
   const inSpan = (a: RecentAppt, which: RecentSpan) => {
     const t = new Date(a.booked_at).getTime();
     // Weekly clients: this week's bookings, plus any from last week still waiting.
     // Weekly clients go by the day the appointment HAPPENS, not the day it was
     // booked: this week's, plus any from before still waiting. One booked this
     // week for next week is not here until next week.
+    // Only ones that have HAPPENED: an appointment later this week is not
+    // there to track yet (owner, 2026-12-13 — on a Sunday the new week's
+    // Thursday appointment was listed beside last week's untracked ones). It
+    // comes in on its own day.
     if (which === "weekly") {
       if (!a.weekly) return false;
       const d = whenDay(a);
+      if (d > todayDay) return false;
       return (d >= weekFirst && d <= weekLast) || (d < weekFirst && pending(a));
     }
     if (a.weekly) return false;
@@ -1100,7 +1106,7 @@ function TodayPanel({ stripe, tick, onChanged, onOpenClient }: {
           {hasWeekly && (
             <p style={{ fontSize: 12, color: due ? WARN : MUTED, marginTop: 2 }}>
               {due ? `Weekly clients: ${plural(openWeekly, "appointment")} to track${late > 0 ? ` (${late} from last week)` : " — it's Saturday"}.`
-                : `Weekly clients: ${plural(weeklyCount, "appointment")} happening this week — tracked together on Saturday, not here each day.`}
+                : `Weekly clients: ${plural(weeklyCount, "appointment")} so far this week — tracked together on Saturday, not here each day.`}
             </p>
           )}
         </div>

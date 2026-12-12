@@ -1,3 +1,25 @@
+## 2026-12-13 — Weekly clients list: only appointments that have happened
+
+Owner, with a screenshot taken on a Sunday: USA Windows And Doors' weekly list
+showed Daphene Adams, "For Dec 17", beside three untracked ones from the week
+before. "The weekly tab should be untracked appointments for that week, not
+future weeks."
+
+- **Cause**: the list took everything in the current week (Sunday → Saturday).
+  On a Sunday the "current week" is the one just starting, so an appointment
+  four days ahead counted as "this week". My first guess — that her booking had
+  arrived with no time and fell back to the booked day — was **wrong**; the
+  card said "For Dec 17, 6:00 PM".
+- **Fix** (`inSpan` in `ClientBilling.tsx`): a weekly client's appointment is
+  listed only once **its day has come** (`whenDay <= today`). Still: this
+  week's so far, plus any earlier one not tracked yet. A later one appears on
+  its own day. The count in the panel's sub-line reads "so far this week".
+- **Confirmed by that screenshot, for the first time**: GHL **is** sending
+  appointment times — every card on it reads "For <date>, <time>" (2026-11-14's
+  open question).
+- Not looked at on screen after the change; reading V1 from the session is
+  still refused.
+
 ## 2026-12-10 — Numbers rotated (Renown Baths, Luxury Renovations, SAS); advanced settings audited
 
 Owner's yes for the purchases and deletions, given in chat. Done in his Chrome
