@@ -388,6 +388,9 @@ they cost, what is still unpublished, and anything skipped or uncertain.
   lead details) after the last step of **each of the 12 branches**. Build one,
   Copy action, then each branch's last step ⋯ → Paste below; Save. Exact body
   in `ONBOARDING.md` 7.5.
+- **Every email step to a client sets From Name `Tomsi Media` and From Email
+  `gzaballap@tomsimedia.com`** (owner, 2026-12-14). Set them on the first
+  Email Notification before copying it, then check a pasted one kept them.
 
 ## Not confirmed yet (written from dictation — check on screen, then fix this file)
 - USA Windows And Doors' calendar and Fill In Data user are waiting on his GHL

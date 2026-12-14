@@ -276,7 +276,9 @@ In the copy:
    - Build one: on the first branch, 2nd Number ⋯ → Copy action → click the
      paste icon below it → open the pasted step → Type of notification
      **Email** → Action name `Email Notification` → To User Type **Custom
-     email** → the client's email → Subject
+     email** → the client's email(s) → **From Name** `Tomsi Media` → **From
+     Email** `gzaballap@tomsimedia.com` (owner, 2026-12-14: every client email
+     step must have both) → Subject
      `New Appointment Booked From Tomsi Media - {{contact.name}}` → Message:
      editor's `</>` (source) button → paste:
      ```html
@@ -289,8 +291,10 @@ In the copy:
    - Then Email Notification ⋯ → **Copy action**; on each other branch's last
      step ⋯ → **Paste below**. Check all 12 bottom rows show *Email
      Notification*. Click **Save** (top right).
-   - Done for USA Windows And Doors 2026-11-23 (leads@usawindowsanddoors.com,
-     SMS client: no Project / Timeline / Budget lines).
+   - Done for USA Windows And Doors 2026-11-23 (SMS client: no Project /
+     Timeline / Budget lines). Since 2026-12-14 it goes to
+     `leads@usawindowsanddoors.com,callcenter@usawindowsanddoors.com` — several
+     addresses go in the one To Custom Email box, comma-separated, no spaces.
 5. Save. Draft until go-live.
 
 ---
