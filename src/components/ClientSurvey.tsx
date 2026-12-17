@@ -35,7 +35,6 @@ async function post(body: Record<string, unknown>) {
 
 const linkUrl = (token: string) => `${window.location.origin}/survey/${token}`;
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-const money = (v: unknown) => (typeof v === "string" && v ? `$${v}` : null);
 
 function CopyLink({ url, compact = false }: { url: string; compact?: boolean }) {
   const [copied, setCopied] = useState(false);
@@ -228,7 +227,6 @@ function FramePicker({ frame, start, end, onFrame, onRange }: {
 }
 
 type SavedSurvey = { client_id: string | null; past_id?: string; name: string; contact?: string | null; service: string | null; submitted_by_name: string | null; created_at: string };
-type WaitingLink = { id: string; token: string; setup: Answers; created_by_name: string | null; created_at: string };
 type Notes = { done: string[]; warnings: string[] } | null;
 type Audience = { zip: string | null; radius: number | null; zips: string[]; note: string | null; made_at: string };
 type Pack = { id: string; name: string; bodies: string[]; headlines: string[]; descriptions: string[]; cta: string | null; notes: string | null };
@@ -337,26 +335,25 @@ function SetupPack({ clientId, initial }: { clientId: string; initial: Setup }) 
 }
 
 /**
- * Clients > Submitted Surveys: Create New Survey, links not filled in yet, and
+ * Clients > Submitted Surveys: Create New Survey (copies a new link), and
  * every survey on file — click one to read or correct it.
  */
 export function SubmittedSurveysPage() {
   const [list, setList] = useState<SavedSurvey[]>([]);
-  const [links, setLinks] = useState<WaitingLink[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState<{ clientId: string | null; pastId?: string; key: string; name: string; answers: Answers; notes: Notes; setup: Setup } | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
   const [making, setMaking] = useState(false);
-  const [fresh, setFresh] = useState<string | null>(null);   // the link just made
+  const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState<string | null>(null);   // the new link, if the browser would not copy it
   const [frame, setFrame] = useState<Frame>("all_time");
   const [range, setRange] = useState({ start: "", end: "" });
 
   useEffect(() => {
-    Promise.all([post({ action: "survey_list" }), post({ action: "link_list" })]).then(([s, l]) => {
+    post({ action: "survey_list" }).then(s => {
       setList(Array.isArray(s.surveys) ? s.surveys : []);
-      setLinks(Array.isArray(l.links) ? l.links : []);
       setLoaded(true);
     });
   }, [reloads]);
@@ -369,18 +366,28 @@ export function SubmittedSurveysPage() {
     if (r.error || !r.survey) { setError(r.error ?? "Could not open that survey"); return; }
     setOpen({ clientId: row.client_id, pastId: row.past_id, key, name: row.contact ? `${row.name} — ${row.contact}` : row.name, answers: r.survey.answers as Answers, notes: r.notes ?? null, setup: r.setup ?? null });
   }
+  /** A new survey: its link goes straight to the clipboard. */
   async function create() {
-    setMaking(true); setError(null);
-    const r = await post({ action: "link_create" });
+    setMaking(true); setError(null); setCopied(false); setManual(null);
+    const made: Promise<string> = post({ action: "link_create" }).then(r => {
+      if (r.error || !r.link) throw new Error(r.error ?? "Could not make the survey");
+      return linkUrl(r.link.token);
+    });
+    // Safari only lets a page copy right on the click, so the clipboard is
+    // handed the link while it is still being made.
+    const early = (async () => {
+      if (typeof ClipboardItem === "undefined") throw new Error("not supported");
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": made.then(u => new Blob([u], { type: "text/plain" })) })]);
+    })().then(() => true, () => false);
+    try {
+      const url = await made;
+      const ok = await early || await navigator.clipboard.writeText(url).then(() => true, () => false);
+      if (ok) { setCopied(true); setTimeout(() => setCopied(false), 2500); }
+      else setManual(url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not make the survey");
+    }
     setMaking(false);
-    if (r.error || !r.link) { setError(r.error ?? "Could not make the survey"); return; }
-    setFrame("all_time"); setFresh(r.link.id);
-    setLinks(prev => [r.link as WaitingLink, ...prev]);
-  }
-  async function removeLink(id: string) {
-    const r = await post({ action: "link_delete", id });
-    if (r.error) { setError(r.error); return; }
-    setLinks(prev => prev.filter(l => l.id !== id));
   }
 
   if (open) {
@@ -427,7 +434,6 @@ export function SubmittedSurveysPage() {
   }
 
   const days = frameDays(frame, range.start, range.end);
-  const shownLinks = links.filter(l => inFrame(l.created_at, days));
   const shownList = list.filter(r => inFrame(r.created_at, days));
 
   return (
@@ -436,33 +442,17 @@ export function SubmittedSurveysPage() {
         <h2 className="text-xl font-semibold" style={{ color: "#111111" }}>Submitted Surveys</h2>
         <div className="flex flex-wrap items-center gap-2">
           <FramePicker frame={frame} start={range.start} end={range.end} onFrame={setFrame} onRange={(start, end) => setRange({ start, end })} />
-          <button type="button" onClick={create} disabled={making} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: "#000000", color: "#ffffff", opacity: making ? 0.5 : 1 }}>
-            {making ? "Creating…" : "Create New Survey"}
+          <button type="button" onClick={create} disabled={making} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: copied ? "#15803d" : "#000000", color: "#ffffff", opacity: making ? 0.5 : 1, minWidth: "10.5rem" }}>
+            {making ? "Creating…" : copied ? "Link Copied" : "Create New Survey"}
           </button>
         </div>
       </div>
       {error && <p className="text-sm" style={{ color: "#b91c1c" }}>{error}</p>}
 
-      {shownLinks.length > 0 && (
-        <div className="rounded-2xl p-5" style={BOX}>
-          <p className="text-sm font-semibold" style={{ color: "#111111" }}>Not Filled In Yet ({shownLinks.length})</p>
-          <ul className="mt-3">
-            {shownLinks.map(l => (
-              <li key={l.id} className={`py-3 space-y-2 ${l.id === fresh ? "px-3 rounded-xl" : ""}`} style={l.id === fresh ? { background: "#f0fdf4", border: "1px solid rgba(21,128,61,0.25)" } : { borderTop: BORDER }}>
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
-                  <span className="text-sm font-medium" style={{ color: "#111111" }}>
-                    {[SERVICE_LABEL[String(l.setup?.service)] ?? (l.id === fresh ? "New survey — open it, or copy the link and send it" : "Survey"), money(l.setup?.price_per_appointment) && `${money(l.setup?.price_per_appointment)} per appointment`,
-                      l.setup?.billing_cycle === "weekly" ? "billed weekly" : l.setup?.billing_cycle === "daily" ? "billed daily" : null].filter(Boolean).join(" · ")}
-                  </span>
-                  <span className="flex items-center gap-3 text-xs" style={{ color: "#949494" }}>
-                    {[day(l.created_at), l.created_by_name].filter(Boolean).join(" · ")}
-                    <button type="button" onClick={() => removeLink(l.id)} className="underline" style={{ color: "#767676" }}>Delete</button>
-                  </span>
-                </div>
-                <CopyLink url={linkUrl(l.token)} compact />
-              </li>
-            ))}
-          </ul>
+      {manual && (
+        <div className="rounded-2xl p-5 space-y-2" style={BOX}>
+          <p className="text-sm" style={{ color: "#4a4a4a" }}>Your browser blocked the copy. Here is the link:</p>
+          <CopyLink url={manual} compact />
         </div>
       )}
 

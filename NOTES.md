@@ -4,8 +4,10 @@ Owner: picking the service and price in the dashboard and then "Create Client
 Link" was a weird process. Wanted one button on Submitted Surveys that makes a
 survey, to fill in himself or send to someone else.
 
-- **Create New Survey** (Submitted Surveys) makes an empty link at once, shown
-  on top with Copy / Open. The **New Client Survey** page is gone from the menu
+- **Create New Survey** (Submitted Surveys) makes an empty link and copies it to
+  the clipboard ("Link Copied"); nothing is added to the page. The list of links
+  not filled in yet was taken off the same day (owner did not want it; the
+  `link_list` / `link_delete` actions still exist). The **New Client Survey** page is gone from the menu
   (old addresses open Submitted Surveys).
 - The terms (service, price, billing, prepaid, cash) are now the survey's own
   first page, for whoever fills it in: 8 pages. Service and billing needed.
