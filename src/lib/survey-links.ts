@@ -1,13 +1,16 @@
 // Client survey links (NOTES.md 2026-11-20). Server side.
 //
-// Page one of the New Client Survey — service, price per appointment, prepaid
-// appointments, cash collected — is filled in by us, signed in, and saved in
-// survey_links with a long random token. The client gets /survey/<token> and
-// fills in everything else without signing in. On submit, page one is taken
-// from the link, never from what the browser sends, so a client cannot change
-// their own price or prepaid count. Then the survey does what it always did
-// (client-survey-server.ts → submitSurvey), as the person who made the link:
-// their Client Billing access decides whether the prepaid credits are issued.
+// "Create New Survey" on Submitted Surveys makes a link with a long random
+// token and nothing else (2026-12-17). Whoever opens /survey/<token> fills in
+// the whole survey, terms included, without signing in. Then the survey does
+// what it always did (client-survey-server.ts → submitSurvey):
+//   - opened by one of us, signed in with Client Surveys access → as that
+//     person; their Client Billing access decides the prepaid credits.
+//   - anyone else → as the person who made the link, but the terms (price,
+//     billing, prepaid, cash) wait on the survey until one of us saves it: a
+//     stranger with a link must not be able to give themselves credits.
+// Links made before 2026-12-17 carry the terms (`setup`). Their page never asks
+// for them, and on submit they come from the link, never from the browser.
 //
 // A link is used once, and expires after 30 days. Right after submitting, the
 // client's page may save one card to the card vault for that client — locked in
@@ -17,8 +20,10 @@
 import { randomBytes } from 'node:crypto';
 import type { AuthContext } from './api-auth';
 import { cardVaultPost, vaultEnabled } from './card-vault';
-import { SETUP_FIELDS, cleanAnswers, serviceOf, setupAnswers, setupProblem, type Answers } from './client-survey';
-import { addVaultCardToStripe, submitSurvey, whoIs, type Outcome } from './client-survey-server';
+import { canBill } from './billing';
+import { SETUP_FIELDS, cleanAnswers, serviceOf, setupProblem, type Answers } from './client-survey';
+import { TERMS_HELD, addVaultCardToStripe, submitSurvey, whoIs, type Outcome } from './client-survey-server';
+import { hasFeature } from './feature-access';
 import { stripePublishableKey } from './stripe';
 import { tablesMissing } from './onboarding-server';
 
@@ -38,14 +43,11 @@ const TOKEN = /^[A-Za-z0-9_-]{24,64}$/;
 
 /* ── signed in: making and listing links ── */
 
-/** Page one → a link for the client. */
-export async function createLink(ctx: AuthContext, body: Row): Promise<Outcome> {
-  const setup = setupAnswers(cleanAnswers(body.answers));
-  const problem = setupProblem(setup);
-  if (problem) return fail(problem);
+/** A new, empty survey: its link. */
+export async function createLink(ctx: AuthContext): Promise<Outcome> {
   const token = randomBytes(24).toString('base64url');
   const { data, error } = await ctx.service.from('survey_links')
-    .insert({ token, setup, created_by: ctx.userId, created_by_name: await whoIs(ctx) })
+    .insert({ token, setup: {}, created_by: ctx.userId, created_by_name: await whoIs(ctx) })
     .select('id, token, setup, created_by_name, created_at, expires_at').single();
   if (error) return tablesMissing(error) ? fail(NEEDS_SETUP, 503) : fail(error.message ?? 'Could not make the link', 500);
   return { status: 200, json: { link: data } };
@@ -77,7 +79,24 @@ export async function linkNotes(service: Service, clientId: string): Promise<{ d
   return { done: list(r.done), warnings: list(r.warnings) };
 }
 
-/* ── public: the client's page ── */
+/** The held terms were checked and saved by someone with Client Billing access: the note about them goes. */
+export async function clearHeld(ctx: AuthContext, clientId: string): Promise<void> {
+  const { data } = await ctx.service.from('survey_links').select('id, result').eq('client_id', clientId).not('submitted_at', 'is', null);
+  for (const l of (data ?? []) as { id: string; result: Row | null }[]) {
+    const warnings = Array.isArray(l.result?.warnings) ? l.result.warnings : [];
+    if (!warnings.includes(TERMS_HELD) || !(await canBill(ctx))) continue;
+    await ctx.service.from('survey_links').update({ result: { ...l.result, warnings: warnings.filter(w => w !== TERMS_HELD) } }).eq('id', l.id);
+  }
+}
+
+/* ── public: the survey page ── */
+
+/** Is the person sending it one of us, allowed to handle surveys? (The page is public, so the middleware has not checked.) */
+async function mayHandleSurveys(ctx: AuthContext): Promise<boolean> {
+  const { data } = await ctx.service.from('profiles').select('is_admin, allowed_views').eq('id', ctx.userId).maybeSingle();
+  if (!data) return false;
+  return data.is_admin === true || hasFeature('onboarding', data.allowed_views as string[] | null);
+}
 
 async function readLink(service: Service, token: unknown): Promise<Link | null> {
   if (typeof token !== 'string' || !TOKEN.test(token)) return null;
@@ -87,9 +106,11 @@ async function readLink(service: Service, token: unknown): Promise<Link | null> 
   return (data as Link | null) ?? null;
 }
 const expired = (l: Link) => new Date(l.expires_at).getTime() < Date.now();
+/** Made before 2026-12-17: we filled in the terms first, and the link carries them. */
+const carriesTerms = (l: Link) => serviceOf(l.setup ?? {}) !== null;
 const NOT_VALID = 'This link is not valid. Ask us for a new one.';
 
-/** What the client's page needs: is the link still open, which service (it changes a question), and the card lock. */
+/** What the page needs: is the link still open, the service if the link carries it (null = ask the terms too), and the card lock. */
 export async function linkStatus(service: Service, token: unknown): Promise<Outcome> {
   const link = await readLink(service, token);
   if (!link) return fail(NOT_VALID, 404);
@@ -100,28 +121,31 @@ export async function linkStatus(service: Service, token: unknown): Promise<Outc
     const { data } = await service.from('card_vault_keys').select('public_key').eq('id', 1).maybeSingle();
     publicKey = (data as { public_key?: string | null } | null)?.public_key ?? null;
   }
-  return { status: 200, json: { submitted: false, service: serviceOf(link.setup), card: { on: !!publicKey, public_key: publicKey, stripe_key: publicKey ? stripePublishableKey() : null } } };
+  return { status: 200, json: { submitted: false, service: serviceOf(link.setup ?? {}), card: { on: !!publicKey, public_key: publicKey, stripe_key: publicKey ? stripePublishableKey() : null } } };
 }
 
-/** The client sends the survey. Page one comes from the link. */
-export async function submitFromLink(service: Service, token: unknown, answers: unknown): Promise<Outcome> {
+/** The survey is sent. `signedIn`: the dashboard account it was sent from, if any. */
+export async function submitFromLink(service: Service, token: unknown, answers: unknown, signedIn: AuthContext | null): Promise<Outcome> {
   const link = await readLink(service, token);
   if (!link) return fail(NOT_VALID, 404);
   if (link.submitted_at) return fail('This survey has already been sent.', 409);
   if (expired(link)) return fail('This link has expired. Ask us for a new one.', 410);
+
+  const carried = carriesTerms(link);
+  const fromPage = cleanAnswers(answers);
+  if (carried) for (const f of SETUP_FIELDS) delete fromPage[f.key];
+  const merged = cleanAnswers(carried ? { ...fromPage, ...link.setup } : fromPage);
+  if (!carried) { const problem = setupProblem(merged); if (problem) return fail(problem); }
+  const us = !carried && signedIn && await mayHandleSurveys(signedIn) ? signedIn : null;
 
   // Claimed first, so the same link cannot set a client up twice at once.
   const { data: claimed } = await service.from('survey_links')
     .update({ submitted_at: now() }).eq('id', link.id).is('submitted_at', null).select('id');
   if (!claimed?.length) return fail('This survey has already been sent.', 409);
 
-  const fromClient = cleanAnswers(answers);
-  for (const f of SETUP_FIELDS) delete fromClient[f.key];
-  const merged = cleanAnswers({ ...fromClient, ...link.setup });
-
   let result: Outcome;
   try {
-    result = await submitSurvey({ service, userId: link.created_by }, { answers: merged });
+    result = await submitSurvey(us ?? { service, userId: link.created_by }, { answers: merged }, { holdTerms: !carried && !us });
   } catch {
     result = fail('Something went wrong', 500);
   }

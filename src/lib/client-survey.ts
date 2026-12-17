@@ -28,7 +28,7 @@ const opts = (...labels: string[]) => labels.map(l => ({ value: l, label: l }));
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const has = (a: Answers, key: string, value: string) => Array.isArray(a[key]) ? (a[key] as string[]).includes(value) : a[key] === value;
 
-export type SurveySection = { title: string; fields: SurveyField[]; /** Filled in by us before the client sees the survey. */ setup?: boolean };
+export type SurveySection = { title: string; fields: SurveyField[]; /** The terms: service, price, billing, prepaid. */ setup?: boolean };
 
 /** The client gave a list of zip codes instead of a radius. */
 export const zipList = (a: Answers) => a.area_mode === 'zips';
@@ -39,7 +39,9 @@ const runsAds = (a: Answers) => has(a, 'service', 'facebook_ads') || has(a, 'ser
 
 export const SURVEY_SECTIONS: SurveySection[] = [
   {
-    // Page one, filled in by us. The client's link carries these; the client never sees or changes them.
+    // Page one: the terms. Part of the survey itself since 2026-12-17. (Links made before that carry the
+    // answers, and their page never asks.) What someone not signed in puts here is checked by us before
+    // it reaches Client Billing — see survey-links.ts.
     title: 'What We Are Setting Up', setup: true,
     fields: [
       { key: 'service', label: 'Service', type: 'choice', required: true, wide: true,
@@ -129,21 +131,24 @@ export function billingCycleOf(a: Answers): 'daily' | 'weekly' | null {
   return v === 'daily' || v === 'weekly' ? v : null;
 }
 
-/** Page one's questions — ours, carried by the client's link. */
+/** Page one's questions: the terms. */
 export const SETUP_FIELDS: SurveyField[] = SURVEY_SECTIONS.filter(s => s.setup).flatMap(s => s.fields);
-/** The pages the client fills in. */
+/** The pages after the terms — all that a link made before 2026-12-17 asks. */
 export const CLIENT_SECTIONS: SurveySection[] = SURVEY_SECTIONS.filter(s => !s.setup);
 /** The section the card on file sits under. */
 export const CARD_AFTER = 'Services They Want Sent';
 
-/** Just page one's answers. */
-export function setupAnswers(a: Answers): Answers {
-  const out: Answers = {};
-  for (const f of SETUP_FIELDS) if (a[f.key] !== undefined) out[f.key] = a[f.key];
-  return out;
+/**
+ * Cash collected = price × prepaid, worked out as either is typed. Still
+ * editable; changing the price or the count works it out again.
+ */
+export function withCash(a: Answers, changed: string): Answers {
+  if (changed !== 'price_per_appointment' && changed !== 'prepaid_appointments') return a;
+  const price = priceOf(a), count = prepaidOf(a);
+  return { ...a, cash_collected: price !== null && count ? String(Math.round(price * count * 100) / 100) : '' };
 }
 
-/** What stops page one going out as a link. Null = fine. */
+/** What is wrong with page one. Null = fine. */
 export function setupProblem(a: Answers): string | null {
   if (!serviceOf(a)) return 'Pick the service';
   if (!billingCycleOf(a)) return 'Pick daily or weekly billing';
@@ -155,6 +160,7 @@ export function setupProblem(a: Answers): string | null {
 
 /** What stops one page of the survey moving on. Null = fine. */
 export function pageProblem(section: SurveySection, a: Answers): string | null {
+  if (section.setup) return setupProblem(a);
   for (const f of section.fields) {
     if (f.when && !f.when(a)) continue;
     const v = a[f.key];

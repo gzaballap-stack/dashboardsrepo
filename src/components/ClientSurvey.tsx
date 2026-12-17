@@ -1,17 +1,16 @@
 "use client";
 
-// New client survey (Clients > New Client Survey, Clients > Submitted Surveys).
-// Page one — service, price, prepaid, cash — is filled in here by us and turns
-// into a link; the client opens it without signing in and fills in the rest,
-// page by page (PublicSurvey.tsx, lib/survey-links.ts). Their submission puts
-// them on the roster, fills their profile, sets them up in Client Billing and
+// Client surveys (Clients > Submitted Surveys). Create New Survey makes a link:
+// open it and fill it in, or send it to someone who does, page by page and
+// without signing in (PublicSurvey.tsx, lib/survey-links.ts). Submitting puts
+// the client on the roster, fills their profile, sets them up in Client Billing and
 // marks them closed in GHL. Questions in lib/client-survey.ts, what a
 // submission does in lib/client-survey-server.ts. See NOTES.md 2026-11-12 and
 // 2026-11-20.
 
 import { useEffect, useState } from "react";
 import {
-  SETUP_FIELDS, SURVEY_SECTIONS, cleanAnswers, parseZips, prepaidOf, priceOf, setupAnswers, setupProblem, surveyProblem, type Answers, type SurveyField,
+  SURVEY_SECTIONS, cleanAnswers, parseZips, surveyProblem, type Answers, type SurveyField,
 } from "@/lib/client-survey";
 import CardVaultPanel from "./CardVault";
 import CampaignBuilder from "./CampaignBuilder";
@@ -169,90 +168,6 @@ export function Field({ f, a, set }: { f: SurveyField; a: Answers; set: (key: st
       </div>
       {hint}
     </div>
-  );
-}
-
-/**
- * Clients > New Client Survey: page one, filled in by us. "Create Client Link"
- * saves it and gives the link the client opens to fill in the rest.
- */
-export function NewClientSurveyPage({ onSeeSubmitted }: { onSeeSubmitted?: () => void }) {
-  const [a, setA] = useState<Answers>({});
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [made, setMade] = useState<{ token: string; setup: Answers } | null>(null);
-  // Cash collected = price × prepaid, worked out as either is typed. Still editable;
-  // changing the price or the count works it out again.
-  const set = (key: string, v: string | string[]) => {
-    setError(null);
-    setA(prev => {
-      const next = { ...prev, [key]: v };
-      if (key === "price_per_appointment" || key === "prepaid_appointments") {
-        const price = priceOf(next), count = prepaidOf(next);
-        next.cash_collected = price !== null && count ? String(Math.round(price * count * 100) / 100) : "";
-      }
-      return next;
-    });
-  };
-
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    const setup = setupAnswers(cleanAnswers(a));
-    const problem = setupProblem(setup);
-    if (problem) { setError(problem); return; }
-    setBusy(true); setError(null);
-    const r = await post({ action: "link_create", answers: setup });
-    setBusy(false);
-    if (r.error || !r.link) { setError(r.error ?? "Could not make the link"); return; }
-    setMade({ token: r.link.token, setup: r.link.setup ?? setup });
-  }
-
-  if (made) {
-    const s = made.setup;
-    const facts = [SERVICE_LABEL[String(s.service)] ?? null, money(s.price_per_appointment) && `${money(s.price_per_appointment)} per appointment`,
-      s.billing_cycle === "weekly" ? "billed weekly" : s.billing_cycle === "daily" ? "billed daily" : null,
-      s.prepaid_appointments && `${s.prepaid_appointments} prepaid`, money(s.cash_collected) && `${money(s.cash_collected)} collected`].filter(Boolean).join(" · ");
-    return (
-      <div className="w-full max-w-2xl mx-auto space-y-4">
-        <div className="rounded-2xl p-6" style={BOX}>
-          <div className="flex items-center gap-3">
-            <span className="flex items-center justify-center rounded-full flex-shrink-0" style={{ width: 32, height: 32, background: "#15803d" }}>
-              <svg width="16" height="16" viewBox="0 0 12 12" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 6.5l2.5 2.5 4.5-5.5" /></svg>
-            </span>
-            <div>
-              <h2 className="text-xl font-semibold" style={{ color: "#111111" }}>Client Link Ready</h2>
-              <p className="text-sm" style={{ color: "#767676" }}>{facts}</p>
-            </div>
-          </div>
-          <div className="mt-5"><CopyLink url={linkUrl(made.token)} /></div>
-        </div>
-        <div className="flex items-center justify-end gap-2">
-          {onSeeSubmitted && (
-            <button type="button" onClick={onSeeSubmitted} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ color: "#767676" }}>Submitted Surveys</button>
-          )}
-          <button type="button" onClick={() => { setMade(null); setA({}); }} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: "#000000", color: "#ffffff" }}>
-            New Survey
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <form onSubmit={create} className="w-full max-w-2xl mx-auto space-y-4" noValidate>
-      <h2 className="text-xl font-semibold" style={{ color: "#111111" }}>New Client Survey</h2>
-      <div className="rounded-2xl p-6" style={BOX}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4">
-          {SETUP_FIELDS.map(f => <Field key={f.key} f={f} a={a} set={set} />)}
-        </div>
-      </div>
-      <div className="flex items-center justify-end gap-3 pb-2">
-        {error && <span className="text-sm" style={{ color: "#b91c1c" }}>{error}</span>}
-        <button type="submit" disabled={busy} className="px-5 py-2.5 rounded-lg text-sm font-semibold" style={{ background: "#000000", color: "#ffffff", opacity: busy ? 0.5 : 1 }}>
-          {busy ? "Making the Link…" : "Create Client Link"}
-        </button>
-      </div>
-    </form>
   );
 }
 
@@ -422,8 +337,8 @@ function SetupPack({ clientId, initial }: { clientId: string; initial: Setup }) 
 }
 
 /**
- * Clients > Submitted Surveys: links still waiting for the client, and every
- * survey on file — click one to read or correct it.
+ * Clients > Submitted Surveys: Create New Survey, links not filled in yet, and
+ * every survey on file — click one to read or correct it.
  */
 export function SubmittedSurveysPage() {
   const [list, setList] = useState<SavedSurvey[]>([]);
@@ -433,6 +348,8 @@ export function SubmittedSurveysPage() {
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
+  const [making, setMaking] = useState(false);
+  const [fresh, setFresh] = useState<string | null>(null);   // the link just made
   const [frame, setFrame] = useState<Frame>("all_time");
   const [range, setRange] = useState({ start: "", end: "" });
 
@@ -451,6 +368,14 @@ export function SubmittedSurveysPage() {
     setLoading(null);
     if (r.error || !r.survey) { setError(r.error ?? "Could not open that survey"); return; }
     setOpen({ clientId: row.client_id, pastId: row.past_id, key, name: row.contact ? `${row.name} — ${row.contact}` : row.name, answers: r.survey.answers as Answers, notes: r.notes ?? null, setup: r.setup ?? null });
+  }
+  async function create() {
+    setMaking(true); setError(null);
+    const r = await post({ action: "link_create" });
+    setMaking(false);
+    if (r.error || !r.link) { setError(r.error ?? "Could not make the survey"); return; }
+    setFrame("all_time"); setFresh(r.link.id);
+    setLinks(prev => [r.link as WaitingLink, ...prev]);
   }
   async function removeLink(id: string) {
     const r = await post({ action: "link_delete", id });
@@ -509,19 +434,24 @@ export function SubmittedSurveysPage() {
     <div className="w-full max-w-2xl mx-auto space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-semibold" style={{ color: "#111111" }}>Submitted Surveys</h2>
-        <FramePicker frame={frame} start={range.start} end={range.end} onFrame={setFrame} onRange={(start, end) => setRange({ start, end })} />
+        <div className="flex flex-wrap items-center gap-2">
+          <FramePicker frame={frame} start={range.start} end={range.end} onFrame={setFrame} onRange={(start, end) => setRange({ start, end })} />
+          <button type="button" onClick={create} disabled={making} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: "#000000", color: "#ffffff", opacity: making ? 0.5 : 1 }}>
+            {making ? "Creating…" : "Create New Survey"}
+          </button>
+        </div>
       </div>
       {error && <p className="text-sm" style={{ color: "#b91c1c" }}>{error}</p>}
 
       {shownLinks.length > 0 && (
         <div className="rounded-2xl p-5" style={BOX}>
-          <p className="text-sm font-semibold" style={{ color: "#111111" }}>Waiting for the Client ({shownLinks.length})</p>
+          <p className="text-sm font-semibold" style={{ color: "#111111" }}>Not Filled In Yet ({shownLinks.length})</p>
           <ul className="mt-3">
             {shownLinks.map(l => (
-              <li key={l.id} className="py-3 space-y-2" style={{ borderTop: BORDER }}>
+              <li key={l.id} className={`py-3 space-y-2 ${l.id === fresh ? "px-3 rounded-xl" : ""}`} style={l.id === fresh ? { background: "#f0fdf4", border: "1px solid rgba(21,128,61,0.25)" } : { borderTop: BORDER }}>
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
                   <span className="text-sm font-medium" style={{ color: "#111111" }}>
-                    {[SERVICE_LABEL[String(l.setup?.service)] ?? "Survey", money(l.setup?.price_per_appointment) && `${money(l.setup?.price_per_appointment)} per appointment`,
+                    {[SERVICE_LABEL[String(l.setup?.service)] ?? (l.id === fresh ? "New survey — open it, or copy the link and send it" : "Survey"), money(l.setup?.price_per_appointment) && `${money(l.setup?.price_per_appointment)} per appointment`,
                       l.setup?.billing_cycle === "weekly" ? "billed weekly" : l.setup?.billing_cycle === "daily" ? "billed daily" : null].filter(Boolean).join(" · ")}
                   </span>
                   <span className="flex items-center gap-3 text-xs" style={{ color: "#949494" }}>

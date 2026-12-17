@@ -1,3 +1,26 @@
+## 2026-12-17 — Client survey: one Create New Survey button, no page one first
+
+Owner: picking the service and price in the dashboard and then "Create Client
+Link" was a weird process. Wanted one button on Submitted Surveys that makes a
+survey, to fill in himself or send to someone else.
+
+- **Create New Survey** (Submitted Surveys) makes an empty link at once, shown
+  on top with Copy / Open. The **New Client Survey** page is gone from the menu
+  (old addresses open Submitted Surveys).
+- The terms (service, price, billing, prepaid, cash) are now the survey's own
+  first page, for whoever fills it in: 8 pages. Service and billing needed.
+- **Who sent it decides what reaches Client Billing.** Signed in with Client
+  Surveys access → submitted as that person, as before. Anyone else → client,
+  roster, Stripe customer, setup all happen, but price / billing / prepaid /
+  cash stay on the survey with a "Needs a Look" note (`TERMS_HELD`) until one of
+  us presses Save Answers, which applies them. Otherwise anyone with a link
+  could give themselves free credits.
+- Links made before this still carry their terms (`survey_links.setup`), skip
+  that page, and submit exactly as they did. No database change.
+- Checked with a fake database (signed in, signed in without access, not signed
+  in, owner saves afterwards, sent twice, old link, no service) and on screen
+  with made-up data. Not submitted on V1 — it would create a real client.
+
 ## 2026-12-13 — Weekly clients list: only appointments that have happened
 
 Owner, with a screenshot taken on a Sunday: USA Windows And Doors' weekly list

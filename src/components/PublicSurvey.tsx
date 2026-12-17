@@ -1,14 +1,15 @@
 "use client";
 
-// The client's side of the New Client Survey — /survey/<token>, no sign-in.
-// One page at a time. Page one (service, price, prepaid) was filled in by us
-// and travels with the link; the client never sees it. The card, if they give
+// The new client survey — /survey/<token>, no sign-in: filled in by us or by
+// whoever we send the link to. One page at a time, starting with the terms
+// (service, price, prepaid); a link made before 2026-12-17 carries those, and
+// its page skips them. The card, if they give
 // one, is locked in this browser before it leaves (lib/vault-crypto.ts) and
 // sent only after the survey is in, tied to the client it made.
 // Rules in lib/survey-links.ts.
 
 import { useEffect, useRef, useState } from "react";
-import { CARD_AFTER, CLIENT_SECTIONS, pageProblem, type Answers } from "@/lib/client-survey";
+import { CARD_AFTER, CLIENT_SECTIONS, SURVEY_SECTIONS, pageProblem, withCash, type Answers } from "@/lib/client-survey";
 import { EMPTY_CARD, brandOf, cardProblem, cardStarted, tidyCard, type CardInput } from "@/lib/card-format";
 import { lockCard } from "@/lib/vault-crypto";
 import { cardToStripe } from "@/lib/stripe-browser";
@@ -63,7 +64,7 @@ export default function PublicSurvey({ token }: { token: string }) {
     fetch(`/api/survey?token=${encodeURIComponent(token)}`, { cache: "no-store" })
       .then(r => r.json()).then((d: Status) => {
         setStatus(d);
-        // The service is ours, not a question: it only decides which questions are asked.
+        // An older link already knows the service: it only decides which questions are asked.
         if (d.service) setA({ service: d.service });
       })
       .catch(() => setStatus({ error: "Could not reach us. Check your connection and refresh the page." }));
@@ -90,8 +91,9 @@ export default function PublicSurvey({ token }: { token: string }) {
   }
 
   const cardOn = !!status.card?.on && !!status.card.public_key;
-  const total = CLIENT_SECTIONS.length;
-  const set = (key: string, v: string | string[]) => { setError(null); setA(prev => ({ ...prev, [key]: v })); };
+  const sections = status.service ? CLIENT_SECTIONS : SURVEY_SECTIONS;
+  const total = sections.length;
+  const set = (key: string, v: string | string[]) => { setError(null); setA(prev => withCash({ ...prev, [key]: v }, key)); };
 
   if (page < 0) {
     return (
@@ -107,7 +109,7 @@ export default function PublicSurvey({ token }: { token: string }) {
     );
   }
 
-  const section = CLIENT_SECTIONS[page];
+  const section = sections[page];
   const last = page === total - 1;
   const withCard = cardOn && section.title === CARD_AFTER;
 

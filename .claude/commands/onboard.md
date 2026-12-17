@@ -74,7 +74,7 @@ Submissions → form **Remodeling Onboarding Form**. The form has card fields
 (name, number, CVC, expiry) — **do not read or copy them**; read the table with
 the card columns left out. Its "Amount Collected" column is the client's
 current monthly revenue, not money paid. Clients whose answers are already in
-the dashboard: Clients > New Client Survey > Submitted Surveys. You need: company name (exact), full address and
+the dashboard: Clients > Submitted Surveys. You need: company name (exact), full address and
 zip, city + state, main company number, the phone number(s) appointments /
 notifications go to (one or two), weekly availability, services, starting
 prices, how far they travel, the client's name as a GHL staff user.

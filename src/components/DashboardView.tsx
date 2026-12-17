@@ -17,7 +17,7 @@ import NotificationBell from "./NotificationBell";
 import SetterSchedule from "./SetterSchedule";
 import ClientRoster from "./ClientRoster";
 import PhoneNumbers from "./PhoneNumbers";
-import { NewClientSurveyPage, SubmittedSurveysPage } from "./ClientSurvey";
+import { SubmittedSurveysPage } from "./ClientSurvey";
 import UserManager from "./UserManager";
 import ZipTool from "./ZipTool";
 import BrandBackground from "./BrandBackground";
@@ -389,7 +389,6 @@ const PAYMENTS_NAV: { id: PaymentsView; label: string; icon: string }[] = [
 ];
 
 const CLIENTS_NAV: { id: ClientsView; label: string; icon: string }[] = [
-  { id: "client_survey", label: "New Client Survey", icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 12h6M9 16h4" },
   { id: "submitted_surveys", label: "Submitted Surveys", icon: "M9 12l2 2 4-4M7 3h10a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2z" },
   { id: "client_roster", label: "Client Roster", icon: NAV_ICONS.admin_clients },
   { id: "phone_numbers", label: "Phone Numbers", icon: "M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" },
@@ -398,9 +397,9 @@ const CLIENTS_NAV: { id: ClientsView; label: string; icon: string }[] = [
 ];
 
 type TopSection = "clients_dashboard" | "tomsi_media" | "creative_hub" | "clients" | "tools" | "payments" | "settings";
-type ClientsView = "client_survey" | "submitted_surveys" | "client_roster" | "phone_numbers" | "csm_dashboard" | "share_reports";
-// Both survey pages sit behind the old Onboarding permission (its id is in every account's allowed_views).
-const clientsFeature = (id: ClientsView): string => (id === "client_survey" || id === "submitted_surveys" ? "onboarding" : id);
+type ClientsView = "submitted_surveys" | "client_roster" | "phone_numbers" | "csm_dashboard" | "share_reports";
+// Submitted Surveys sits behind the old Onboarding permission (its id is in every account's allowed_views).
+const clientsFeature = (id: ClientsView): string => (id === "submitted_surveys" ? "onboarding" : id);
 
 const TOP_SECTIONS: { id: TopSection; label: string; icon: string; badge?: string }[] = [
   {
@@ -580,8 +579,8 @@ export default function DashboardView({ initialRoute }: { initialRoute?: DashRou
         setView(saved.view as View);
       if (saved.tomsiView) setTomsiView(saved.tomsiView as TomsiView);
       if (savedTop === "tomsi_media" && saved.tomsiView && !["b2b_tracking","campaign_overview"].includes(saved.tomsiView)) setView(saved.tomsiView === "sms_dashboard" ? "dashboard" : saved.tomsiView as View);
-      // The Onboarding board was removed (2026-11-20); a saved position on it lands on the survey.
-      if (saved.clientsView) setClientsView(saved.clientsView === "onboarding" ? "client_survey" : saved.clientsView as ClientsView);
+      // The Onboarding board (2026-11-20) and the New Client Survey page (2026-12-17) are gone; a saved position on either lands on Submitted Surveys.
+      if (saved.clientsView) setClientsView(saved.clientsView === "onboarding" || saved.clientsView === "client_survey" ? "submitted_surveys" : saved.clientsView as ClientsView);
       if (PAYMENTS_NAV.some(p => p.id === saved.paymentsView)) setPaymentsView(saved.paymentsView as PaymentsView);
     } catch {}
   }, [initialRoute]);
@@ -1433,7 +1432,6 @@ export default function DashboardView({ initialRoute }: { initialRoute?: DashRou
 
           {/* ── Tomsi Media Dashboard ── */}
 
-          {topSection === "clients" && clientsView === "client_survey" && <NewClientSurveyPage onSeeSubmitted={() => setClientsView("submitted_surveys")} />}
           {topSection === "clients" && clientsView === "submitted_surveys" && <SubmittedSurveysPage />}
           {topSection === "clients" && clientsView === "client_roster" && <ClientRoster />}
           {topSection === "clients" && clientsView === "phone_numbers" && <PhoneNumbers />}

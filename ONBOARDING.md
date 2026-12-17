@@ -108,11 +108,14 @@ Everything in both lists; calendar (7.1), Ultimate number (7.2), Fill In Data
 
 ## 4. Dashboard: the client's survey
 
-1. **Make the client link:** Dashboard → Clients → **New Client Survey**. Fill in
-   page one (service: Facebook Ads / SMS / Both, price per appointment,
-   prepaid appointments, cash collected) → **Create Client Link**. Send the
-   link to the client (the owner usually does this).
-2. The client fills in the rest at `/survey/<token>` without signing in.
+1. **Make the survey:** Dashboard → Clients → **Submitted Surveys** → **Create
+   New Survey**. Open the link and fill it in, or send it to whoever will (the
+   owner usually does this).
+2. It is filled in at `/survey/<token>` without signing in, starting with the
+   terms (service: Facebook Ads / SMS / Both, price per appointment, billing,
+   prepaid appointments, cash collected). If the person was not signed in to the
+   dashboard, the terms are **not in Client Billing** until one of us checks them
+   on the submitted survey and presses **Save Answers** ("Needs a Look").
    Answers you will need later:
    - Company name (exact), owner first/last name, owner phone, email, website
    - Full address, city, state, zip (zip → phone area code)

@@ -196,6 +196,8 @@ async function writeProfiles(ctx: AuthContext, clientId: string, name: string, a
 }
 
 const SURVEY_CREDIT = 'Onboarding survey';
+/** Shown on the survey until one of us saves it (clearHeld in survey-links.ts). */
+export const TERMS_HELD = 'The price, billing and prepaid appointments were filled in by someone who was not signed in, so they are not in Client Billing yet. Check them below, then press Save Answers.';
 const usd = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 
 /**
@@ -258,10 +260,13 @@ async function applyPrepaid(
  * Submit the survey.
  *   { answers }                 a new client: roster, profile, billing, Stripe, GHL
  *   { answers, client_id }      correcting a client's answers
+ * `holdTerms`: the survey was filled in by someone not signed in, so the price,
+ * billing cycle, prepaid appointments and cash stay on the survey only, with a
+ * note, until one of us checks them and saves the survey (which applies them).
  * Since 2026-11-20 no onboarding card is opened: the board is gone. A new
  * client's survey normally arrives through their link (lib/survey-links.ts).
  */
-export async function submitSurvey(ctx: AuthContext, body: Record<string, unknown>): Promise<Outcome> {
+export async function submitSurvey(ctx: AuthContext, body: Record<string, unknown>, opts: { holdTerms?: boolean } = {}): Promise<Outcome> {
   const { service } = ctx;
   const a = cleanAnswers(body.answers);
   const problem = surveyProblem(a);
@@ -303,7 +308,8 @@ export async function submitSurvey(ctx: AuthContext, body: Record<string, unknow
 
   // 4. Client Billing: the price, and the customer record in Stripe
   const price = priceOf(a);
-  if (price !== null) {
+  if (opts.holdTerms) warnings.push(TERMS_HELD);
+  if (price !== null && !opts.holdTerms) {
     const { error } = await service.from('billing_clients')
       .upsert({ client_id: clientId, price_per_appointment: price, updated_at: now() }, { onConflict: 'client_id' });
     if (error) warnings.push('The price per appointment could not be saved to Client Billing');
@@ -311,7 +317,7 @@ export async function submitSurvey(ctx: AuthContext, body: Record<string, unknow
   // Daily or weekly billing — its own write, so a database without the column
   // (V2) still keeps the price above.
   const cycle = billingCycleOf(a);
-  if (cycle) {
+  if (cycle && !opts.holdTerms) {
     const { error } = await service.from('billing_clients')
       .upsert({ client_id: clientId, billing_cycle: cycle, updated_at: now() }, { onConflict: 'client_id' });
     if (error) warnings.push(`${cycle === 'weekly' ? 'Weekly' : 'Daily'} billing could not be saved — set it in Client Billing`);
@@ -319,8 +325,10 @@ export async function submitSurvey(ctx: AuthContext, body: Record<string, unknow
   // 4b. What they paid on signing: credits for the prepaid appointments, and the cash.
   const done: string[] = [];
   if (autoLinked) done.push(`Facebook ad account found and linked (${autoLinked.account_name || autoLinked.account}) — ad spend syncs on its own`);
-  const prepaid = await applyPrepaid(ctx, clientId, String(rosterRow?.name ?? name), a, price);
-  done.push(...prepaid.done); warnings.push(...prepaid.warnings);
+  if (!opts.holdTerms) {
+    const prepaid = await applyPrepaid(ctx, clientId, String(rosterRow?.name ?? name), a, price);
+    done.push(...prepaid.done); warnings.push(...prepaid.warnings);
+  }
 
   const stripe: Row = { configured: stripeStatus().configured };
   if (stripe.configured) {

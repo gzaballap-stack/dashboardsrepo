@@ -5,7 +5,7 @@ import { coveredSteps, createCard, ensureRoster, fillFromRoster, lookupAdAccount
 import { cardLink, clientCardLink, ensureStripeCustomer, listSurveys, readPastSurvey, readSurvey, submitSurvey, whoIs, type Outcome } from './client-survey-server';
 import { getCustomer, stripeStatus } from './stripe';
 import { linkAdAccounts } from './ad-account-link';
-import { createLink, deleteLink, linkNotes, waitingLinks } from './survey-links';
+import { clearHeld, createLink, deleteLink, linkNotes, waitingLinks } from './survey-links';
 import { makeSetup, readSetup } from './client-setup';
 
 // Onboarding board (Clients > Onboarding) — what /api/onboarding does, once the
@@ -24,7 +24,7 @@ import { makeSetup, readSetup } from './client-setup';
 //        { action: 'survey_list' }                                  who has a saved survey (no answers)
 //        { action: 'card_link', id }                                Stripe's page for putting the card on file
 //        { action: 'card_link_client', client_id }                  the same, for a roster client (Submitted Surveys)
-//        { action: 'link_create', answers }                         page one of the survey → the client's link (survey-links.ts)
+//        { action: 'link_create' }                                  a new survey: its link (survey-links.ts)
 //        { action: 'link_list' }                                    links the client has not filled in yet
 //        { action: 'link_delete', id }
 //        { action: 'setup_make', client_id }                        remake the client's zip codes + copy pack (client-setup.ts)
@@ -69,7 +69,11 @@ export async function onboardingPost(ctx: AuthContext, body: Record<string, unkn
   const { service } = ctx;
   const action = body.action;
 
-  if (action === 'survey_submit') return send(await submitSurvey(ctx, body));
+  if (action === 'survey_submit') {
+    const out = await submitSurvey(ctx, body);
+    if (out.status === 200 && typeof body.client_id === 'string' && body.client_id) await clearHeld(ctx, body.client_id).catch(() => null);
+    return send(out);
+  }
   if (action === 'survey_list') return send(await listSurveys(service));
   if (action === 'survey_get') {
     if (typeof body.past_id === 'string' && body.past_id) return send(await readPastSurvey(service, body.past_id));
@@ -90,7 +94,7 @@ export async function onboardingPost(ctx: AuthContext, body: Record<string, unkn
     const made = await makeSetup(service, body.client_id, { again: true });
     return NextResponse.json({ ...made, setup: await readSetup(service, body.client_id).catch(() => null) });
   }
-  if (action === 'link_create') return send(await createLink(ctx, body));
+  if (action === 'link_create') return send(await createLink(ctx));
   if (action === 'link_list') return send(await waitingLinks(service));
   if (action === 'link_delete') return send(await deleteLink(service, body.id));
   if (action === 'card_link_client') {
