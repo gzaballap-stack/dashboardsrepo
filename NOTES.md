@@ -1,3 +1,21 @@
+## 2026-12-18 — Client survey: one link for the whole team
+
+Owner: "one link … send it to my employees, and they can go to that link each
+time they need to onboard a client." And no Welcome Aboard page.
+
+- The button on Submitted Surveys is **Submit New Survey**. It copies the same
+  link every time — made once, kept in `app_settings` (`survey_shared_link`:
+  token + who made it). It never expires and is never used up.
+- Each survey sent through it gets a `survey_links` row of its own (made at
+  send time), so everything after — result notes, held terms, the card step —
+  works exactly as with a per-client link. The page uses that row's token for
+  the card (`submit` returns it).
+- Older per-client links still work, once.
+- The page opens straight on "What We Are Setting Up".
+- Same rules: sent by someone not signed in, the terms wait for Save Answers.
+- Anyone holding the link can create clients. To cut it off, delete the
+  `survey_shared_link` row in `app_settings`; the next press makes a new link.
+
 ## 2026-12-18 — Client Billing: Take Away Credits
 
 Owner: Super Floor Store And Remodeling had two credits too many; take them

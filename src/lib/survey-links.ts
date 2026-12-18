@@ -1,7 +1,10 @@
 // Client survey links (NOTES.md 2026-11-20). Server side.
 //
-// "Create New Survey" on Submitted Surveys makes a link with a long random
-// token and nothing else (2026-12-17). Whoever opens /survey/<token> fills in
+// "Submit New Survey" on Submitted Surveys copies THE survey link (2026-12-18):
+// one link for good, sent to the team, opened each time a client is set up
+// (`app_settings.survey_shared_link`). Each time it is sent, a survey_links
+// row of its own is made for that client (the card step uses that row's
+// token). Older per-client links still work, once. Whoever opens it fills in
 // the whole survey, terms included, without signing in. Then the survey does
 // what it always did (client-survey-server.ts → submitSurvey):
 //   - opened by one of us, signed in with Client Surveys access → as that
@@ -12,7 +15,7 @@
 // Links made before 2026-12-17 carry the terms (`setup`). Their page never asks
 // for them, and on submit they come from the link, never from the browser.
 //
-// A link is used once, and expires after 30 days. Right after submitting, the
+// A per-client link is used once, and expires after 30 days; the shared one never does. Right after submitting, the
 // client's page may save one card to the card vault for that client — locked in
 // their browser, exactly like any other card (lib/card-vault.ts); it can only
 // ever add a card, never read, replace or delete one.
@@ -35,7 +38,6 @@ type Link = {
 };
 
 const fail = (error: string, status = 400): Outcome => ({ status, json: { error } });
-const NEEDS_SETUP = 'Survey links need a one-off database update first (node scripts/migrate-onboarding.mjs v1)';
 const now = () => new Date().toISOString();
 /** How long after submitting the client's page may still add their card. */
 const CARD_WINDOW_MS = 2 * 60 * 60 * 1000;
@@ -43,14 +45,33 @@ const TOKEN = /^[A-Za-z0-9_-]{24,64}$/;
 
 /* ── signed in: making and listing links ── */
 
-/** A new, empty survey: its link. */
+const SHARED_KEY = 'survey_shared_link';
+type Shared = { token: string; created_by: string; created_by_name: string | null };
+
+async function readShared(service: Service): Promise<Shared | null> {
+  const { data } = await service.from('app_settings').select('value').eq('key', SHARED_KEY).maybeSingle();
+  const v = (data as { value?: Shared } | null)?.value;
+  return v && typeof v.token === 'string' && typeof v.created_by === 'string' ? v : null;
+}
+
+/** The one survey link, made the first time it is asked for. */
 export async function createLink(ctx: AuthContext): Promise<Outcome> {
-  const token = randomBytes(24).toString('base64url');
-  const { data, error } = await ctx.service.from('survey_links')
-    .insert({ token, setup: {}, created_by: ctx.userId, created_by_name: await whoIs(ctx) })
-    .select('id, token, setup, created_by_name, created_at, expires_at').single();
-  if (error) return tablesMissing(error) ? fail(NEEDS_SETUP, 503) : fail(error.message ?? 'Could not make the link', 500);
-  return { status: 200, json: { link: data } };
+  let shared = await readShared(ctx.service);
+  if (!shared) {
+    const fresh: Shared = { token: randomBytes(24).toString('base64url'), created_by: ctx.userId, created_by_name: await whoIs(ctx) };
+    await ctx.service.from('app_settings').insert({ key: SHARED_KEY, value: fresh, updated_at: now() });   // two at once: the first wins
+    shared = await readShared(ctx.service);
+  }
+  if (!shared) return fail('Could not make the link', 500);
+  return { status: 200, json: { link: { token: shared.token } } };
+}
+
+/** A survey sent through the shared link gets a link row of its own, like a per-client link. */
+async function linkForShared(service: Service, shared: Shared): Promise<Link | null> {
+  const { data, error } = await service.from('survey_links')
+    .insert({ token: randomBytes(24).toString('base64url'), setup: {}, created_by: shared.created_by, created_by_name: shared.created_by_name })
+    .select('id, token, setup, created_by, created_by_name, client_id, submitted_at, card_saved_at, expires_at').single();
+  return error ? null : (data as Link);
 }
 
 /** Links sent out that the client has not filled in yet. */
@@ -112,45 +133,67 @@ const NOT_VALID = 'This link is not valid. Ask us for a new one.';
 
 /** What the page needs: is the link still open, the service if the link carries it (null = ask the terms too), and the card lock. */
 export async function linkStatus(service: Service, token: unknown): Promise<Outcome> {
-  const link = await readLink(service, token);
-  if (!link) return fail(NOT_VALID, 404);
-  if (link.submitted_at) return { status: 200, json: { submitted: true } };
-  if (expired(link)) return fail('This link has expired. Ask us for a new one.', 410);
+  const shared = await readShared(service);
+  if (!shared || token !== shared.token) {
+    const link = await readLink(service, token);
+    if (!link) return fail(NOT_VALID, 404);
+    if (link.submitted_at) return { status: 200, json: { submitted: true } };
+    if (expired(link)) return fail('This link has expired. Ask us for a new one.', 410);
+    return { status: 200, json: { submitted: false, service: serviceOf(link.setup ?? {}), card: await cardLock(service) } };
+  }
+  return { status: 200, json: { submitted: false, service: null, card: await cardLock(service) } };
+}
+
+async function cardLock(service: Service) {
   let publicKey: string | null = null;
   if (vaultEnabled()) {
     const { data } = await service.from('card_vault_keys').select('public_key').eq('id', 1).maybeSingle();
     publicKey = (data as { public_key?: string | null } | null)?.public_key ?? null;
   }
-  return { status: 200, json: { submitted: false, service: serviceOf(link.setup ?? {}), card: { on: !!publicKey, public_key: publicKey, stripe_key: publicKey ? stripePublishableKey() : null } } };
+  return { on: !!publicKey, public_key: publicKey, stripe_key: publicKey ? stripePublishableKey() : null };
 }
 
 /** The survey is sent. `signedIn`: the dashboard account it was sent from, if any. */
 export async function submitFromLink(service: Service, token: unknown, answers: unknown, signedIn: AuthContext | null): Promise<Outcome> {
-  const link = await readLink(service, token);
-  if (!link) return fail(NOT_VALID, 404);
-  if (link.submitted_at) return fail('This survey has already been sent.', 409);
-  if (expired(link)) return fail('This link has expired. Ask us for a new one.', 410);
+  const shared = await readShared(service);
+  const viaShared = !!shared && token === shared.token;
+  let link: Link | null = null;
+  if (!viaShared) {
+    link = await readLink(service, token);
+    if (!link) return fail(NOT_VALID, 404);
+    if (link.submitted_at) return fail('This survey has already been sent.', 409);
+    if (expired(link)) return fail('This link has expired. Ask us for a new one.', 410);
+  }
 
-  const carried = carriesTerms(link);
+  const carried = !!link && carriesTerms(link);
   const fromPage = cleanAnswers(answers);
   if (carried) for (const f of SETUP_FIELDS) delete fromPage[f.key];
-  const merged = cleanAnswers(carried ? { ...fromPage, ...link.setup } : fromPage);
+  const merged = cleanAnswers(carried && link ? { ...fromPage, ...link.setup } : fromPage);
   if (!carried) { const problem = setupProblem(merged); if (problem) return fail(problem); }
   const us = !carried && signedIn && await mayHandleSurveys(signedIn) ? signedIn : null;
 
+  // Sent through the shared link: this client gets a link row of its own.
+  if (viaShared && shared) {
+    link = await linkForShared(service, shared);
+    if (!link) return fail('Could not send the survey. Try again.', 500);
+  }
+  if (!link) return fail(NOT_VALID, 404);
+  const row = link;
+
   // Claimed first, so the same link cannot set a client up twice at once.
   const { data: claimed } = await service.from('survey_links')
-    .update({ submitted_at: now() }).eq('id', link.id).is('submitted_at', null).select('id');
+    .update({ submitted_at: now() }).eq('id', row.id).is('submitted_at', null).select('id');
   if (!claimed?.length) return fail('This survey has already been sent.', 409);
 
   let result: Outcome;
   try {
-    result = await submitSurvey(us ?? { service, userId: link.created_by }, { answers: merged }, { holdTerms: !carried && !us });
+    result = await submitSurvey(us ?? { service, userId: row.created_by }, { answers: merged }, { holdTerms: !carried && !us });
   } catch {
     result = fail('Something went wrong', 500);
   }
   if (result.status !== 200) {
-    await service.from('survey_links').update({ submitted_at: null }).eq('id', link.id);
+    if (viaShared) await service.from('survey_links').delete().eq('id', row.id);
+    else await service.from('survey_links').update({ submitted_at: null }).eq('id', row.id);
     return fail(String(result.json.error ?? 'Could not send the survey'), result.status);
   }
   const j = result.json as Row;
@@ -158,9 +201,9 @@ export async function submitFromLink(service: Service, token: unknown, answers: 
   await service.from('survey_links').update({
     client_id: clientId || null,
     result: { done: j.done ?? [], warnings: j.warnings ?? [], stripe: j.stripe ?? null, client: j.client ?? null, ghl: j.ghl ?? null },
-  }).eq('id', link.id);
-  // The client is told only what their own page needs: who the card is for.
-  return { status: 200, json: { ok: true, client_id: clientId } };
+  }).eq('id', row.id);
+  // The client is told only what their own page needs: who the card is for, and the token their card step uses.
+  return { status: 200, json: { ok: true, client_id: clientId, token: row.token } };
 }
 
 /** Right after submitting: one card, locked in the client's browser, added to the vault for that client. */

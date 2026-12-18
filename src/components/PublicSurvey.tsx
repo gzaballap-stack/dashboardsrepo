@@ -1,9 +1,10 @@
 "use client";
 
 // The new client survey — /survey/<token>, no sign-in: filled in by us or by
-// whoever we send the link to. One page at a time, starting with the terms
-// (service, price, prepaid); a link made before 2026-12-17 carries those, and
-// its page skips them. The card, if they give
+// whoever we send the link to (the team's one shared link, 2026-12-18). One
+// page at a time, straight into the terms (service, price, prepaid) — no
+// welcome page; a link made before 2026-12-17 carries those, and its page
+// skips them. The card, if they give
 // one, is locked in this browser before it leaves (lib/vault-crypto.ts) and
 // sent only after the survey is in, tied to the client it made.
 // Rules in lib/survey-links.ts.
@@ -52,7 +53,7 @@ function Message({ title, text }: { title: string; text: string }) {
 
 export default function PublicSurvey({ token }: { token: string }) {
   const [status, setStatus] = useState<Status | null>(null);
-  const [page, setPage] = useState(-1);                  // -1 = the welcome page
+  const [page, setPage] = useState(0);
   const [a, setA] = useState<Answers>({});
   const [card, setCard] = useState<CardInput>(EMPTY_CARD);
   const [error, setError] = useState<string | null>(null);
@@ -95,20 +96,6 @@ export default function PublicSurvey({ token }: { token: string }) {
   const total = sections.length;
   const set = (key: string, v: string | string[]) => { setError(null); setA(prev => withCash({ ...prev, [key]: v }, key)); };
 
-  if (page < 0) {
-    return (
-      <Shell>
-        <div className="survey-in rounded-3xl p-8 sm:p-10" style={{ background: "#ffffff", border: BORDER, boxShadow: SHADOW }}>
-          <h1 className="text-3xl font-semibold leading-tight" style={{ color: "#111111" }}>Welcome Aboard</h1>
-          <p className="text-base mt-3" style={{ color: "#4a4a4a" }}>A few quick questions so we can get everything set up for you. It takes about five minutes.</p>
-          <button type="button" onClick={() => setPage(0)} className="mt-8 w-full sm:w-auto px-7 py-3 rounded-full text-sm font-semibold" style={{ background: "#111111", color: "#ffffff" }}>
-            Get Started
-          </button>
-        </div>
-      </Shell>
-    );
-  }
-
   const section = sections[page];
   const last = page === total - 1;
   const withCard = cardOn && section.title === CARD_AFTER;
@@ -130,7 +117,7 @@ export default function PublicSurvey({ token }: { token: string }) {
         const envelope = await lockCard(status.card.public_key, clean, r.client_id);
         // Also handed straight to Stripe from here; only Stripe's id for it is sent on.
         const toStripe = await cardToStripe(status.card.stripe_key, clean);
-        const saved = await call({ action: "card", token, envelope, brand: brandOf(clean.number), last4: clean.number.slice(-4), ...(toStripe.id ? { payment_method: toStripe.id } : {}) });
+        const saved = await call({ action: "card", token: r.token ?? token, envelope, brand: brandOf(clean.number), last4: clean.number.slice(-4), ...(toStripe.id ? { payment_method: toStripe.id } : {}) });
         if (saved.error) cardError = saved.error;
       } catch {
         cardError = "This browser could not lock the card";

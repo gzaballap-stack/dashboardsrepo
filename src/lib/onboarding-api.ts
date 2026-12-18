@@ -24,7 +24,7 @@ import { makeSetup, readSetup } from './client-setup';
 //        { action: 'survey_list' }                                  who has a saved survey (no answers)
 //        { action: 'card_link', id }                                Stripe's page for putting the card on file
 //        { action: 'card_link_client', client_id }                  the same, for a roster client (Submitted Surveys)
-//        { action: 'link_create' }                                  a new survey: its link (survey-links.ts)
+//        { action: 'link_create' }                                  the one shared survey link (survey-links.ts)
 //        { action: 'link_list' }                                    links the client has not filled in yet
 //        { action: 'link_delete', id }
 //        { action: 'setup_make', client_id }                        remake the client's zip codes + copy pack (client-setup.ts)

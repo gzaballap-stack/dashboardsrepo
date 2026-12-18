@@ -1,7 +1,7 @@
 "use client";
 
-// Client surveys (Clients > Submitted Surveys). Create New Survey makes a link:
-// open it and fill it in, or send it to someone who does, page by page and
+// Client surveys (Clients > Submitted Surveys). Submit New Survey copies the one
+// survey link the team reuses for every client: open it and fill it in, page by page and
 // without signing in (PublicSurvey.tsx, lib/survey-links.ts). Submitting puts
 // the client on the roster, fills their profile, sets them up in Client Billing and
 // marks them closed in GHL. Questions in lib/client-survey.ts, what a
@@ -335,7 +335,7 @@ function SetupPack({ clientId, initial }: { clientId: string; initial: Setup }) 
 }
 
 /**
- * Clients > Submitted Surveys: Create New Survey (copies a new link), and
+ * Clients > Submitted Surveys: Submit New Survey (copies the one survey link), and
  * every survey on file — click one to read or correct it.
  */
 export function SubmittedSurveysPage() {
@@ -366,11 +366,11 @@ export function SubmittedSurveysPage() {
     if (r.error || !r.survey) { setError(r.error ?? "Could not open that survey"); return; }
     setOpen({ clientId: row.client_id, pastId: row.past_id, key, name: row.contact ? `${row.name} — ${row.contact}` : row.name, answers: r.survey.answers as Answers, notes: r.notes ?? null, setup: r.setup ?? null });
   }
-  /** A new survey: its link goes straight to the clipboard. */
+  /** The one survey link goes straight to the clipboard. */
   async function create() {
     setMaking(true); setError(null); setCopied(false); setManual(null);
     const made: Promise<string> = post({ action: "link_create" }).then(r => {
-      if (r.error || !r.link) throw new Error(r.error ?? "Could not make the survey");
+      if (r.error || !r.link) throw new Error(r.error ?? "Could not copy the survey link");
       return linkUrl(r.link.token);
     });
     // Safari only lets a page copy right on the click, so the clipboard is
@@ -385,7 +385,7 @@ export function SubmittedSurveysPage() {
       if (ok) { setCopied(true); setTimeout(() => setCopied(false), 2500); }
       else setManual(url);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not make the survey");
+      setError(e instanceof Error ? e.message : "Could not copy the survey link");
     }
     setMaking(false);
   }
@@ -443,7 +443,7 @@ export function SubmittedSurveysPage() {
         <div className="flex flex-wrap items-center gap-2">
           <FramePicker frame={frame} start={range.start} end={range.end} onFrame={setFrame} onRange={(start, end) => setRange({ start, end })} />
           <button type="button" onClick={create} disabled={making} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: copied ? "#15803d" : "#000000", color: "#ffffff", opacity: making ? 0.5 : 1, minWidth: "10.5rem" }}>
-            {making ? "Creating…" : copied ? "Link Copied" : "Create New Survey"}
+            {making ? "Copying…" : copied ? "Link Copied" : "Submit New Survey"}
           </button>
         </div>
       </div>
