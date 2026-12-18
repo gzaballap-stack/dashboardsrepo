@@ -110,9 +110,10 @@ type Charge = {
 };
 
 // One line of a client's credit history: a credit issued (for an appointment,
-// or added by hand), or credit used (a booking it covered, or part of a charge).
+// or added by hand), credit used (a booking it covered, or part of a charge),
+// or credit taken away again because too many were given.
 type LedgerEntry = {
-  type: "issued" | "used"; source: "appointment" | "manual" | "cover" | "charge";
+  type: "issued" | "used" | "removed"; source: "appointment" | "manual" | "cover" | "charge";
   id: string; at: string; amount: number;
   lead_name: string | null; appointment_at: string | null; reason: string | null;
 };
@@ -1200,6 +1201,8 @@ function ClientDetail({ clientId, period, stripe, onBack, onChanged, onOpenProfi
   const [busy, setBusy] = useState(false);
   const [creditAmount, setCreditAmount] = useState("");
   const [creditReason, setCreditReason] = useState("");
+  const [takeCount, setTakeCount] = useState("");                       // Take Away Credits: how many
+  const [takeAsk, setTakeAsk] = useState(false);                        // …pressed: asking to confirm
   // The period whose figures are on screen; behind the one picked while the new ones load.
   const [loadedFor, setLoadedFor] = useState<PeriodId | null>(null);
 
@@ -1283,6 +1286,10 @@ function ClientDetail({ clientId, period, stripe, onBack, onChanged, onOpenProfi
   const paidTotal = detail.charges.filter(c => c.status === "paid").reduce((s, c) => s + c.total, 0);
   const issued = detail.ledger.filter(l => l.type === "issued");
   const used = detail.ledger.filter(l => l.type === "used");
+  const removed = detail.ledger.filter(l => l.type === "removed").reduce((t, l) => t + l.amount, 0);
+  // Take Away Credits: more than they hold un-pays their latest bookings paid with credit.
+  const taking = /^\d{1,4}$/.test(takeCount.trim()) ? Number(takeCount.trim()) : 0;
+  const takeOver = Math.max(0, taking - detail.credits_owed);
   const owed = detail.credits_owed;
   // Credit worth less than one appointment (or no price set): it comes off the next charge instead.
   const loose = price > 0 ? Math.round((detail.balance - owed * price) * 100) / 100 : detail.balance;
@@ -1534,10 +1541,37 @@ function ClientDetail({ clientId, period, stripe, onBack, onChanged, onOpenProfi
             Add
           </button>
         </div>
+        {price > 0 && (
+          <div style={{ ...PANEL, padding: 16, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <label style={{ ...LABEL, width: 130 }}>
+              Take Away Credits
+              <input value={takeCount} onChange={e => { setTakeCount(e.target.value); setTakeAsk(false); }} inputMode="numeric" placeholder="How many" aria-label="How many credits to take away" style={FIELD} />
+            </label>
+            {!takeAsk ? (
+              <button disabled={busy || taking < 1} style={{ ...BTN_QUIET, opacity: busy || taking < 1 ? 0.35 : 1 }} onClick={() => setTakeAsk(true)}>Take Away</button>
+            ) : (
+              <div role="alertdialog" aria-label="Confirm taking credits away" style={{ flex: 1, minWidth: 260, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", background: "rgba(138,97,0,0.10)", borderRadius: 12, padding: "10px 12px" }}>
+                <span style={{ flex: 1, minWidth: 200, fontSize: 13, color: INK, lineHeight: 1.45 }}>
+                  {`Take away ${plural(taking, "credit")} (${money(taking * price)})? They hold ${detail.credits_owed}.`}
+                  {takeOver > 0 && ` Their last ${plural(takeOver, "booking")} paid with credit ${takeOver === 1 ? "goes" : "go"} back to Not Tracked.`}
+                </span>
+                <button disabled={busy} style={BTN_DARK}
+                  onClick={async () => {
+                    await act({ action: "remove_credits", client_id: clientId, count: taking, uncover: takeOver > 0 }, `${plural(taking, "credit")} taken away`);
+                    setTakeCount(""); setTakeAsk(false);
+                  }}>
+                  Yes, Take Away
+                </button>
+                <button disabled={busy} style={BTN_QUIET} onClick={() => setTakeAsk(false)}>Cancel</button>
+              </div>
+            )}
+          </div>
+        )}
         <div style={{ ...PANEL, padding: 12 }}>
           <div style={{ display: "flex", gap: 18, flexWrap: "wrap", padding: "4px 8px 10px", fontSize: 12.5, color: MUTED }}>
             <span>Issued <strong style={{ color: INK }}>{money(issued.reduce((t, l) => t + l.amount, 0))}</strong></span>
             <span>Used <strong style={{ color: INK }}>{money(used.reduce((t, l) => t + l.amount, 0))}</strong></span>
+            {removed > 0 && <span>Taken away <strong style={{ color: INK }}>{money(removed)}</strong></span>}
             <span>Still owed <strong style={{ color: detail.balance > 0 ? WARN : INK }}>{money(detail.balance)}</strong>
               {owed > 0 && ` · ${plural(owed, "appointment")}`}</span>
           </div>
@@ -1554,7 +1588,7 @@ function ClientDetail({ clientId, period, stripe, onBack, onChanged, onOpenProfi
                 </thead>
                 <tbody>
                   {detail.ledger.map(l => {
-                    const what = l.source === "manual" ? "Added by hand"
+                    const what = l.type === "removed" ? "Taken away by hand" : l.source === "manual" ? "Added by hand"
                       : l.source === "charge" ? "Taken off a charge"
                       : l.lead_name ?? (l.source === "cover" ? "Bookings paid with credit" : "Appointment");
                     return (
@@ -1563,14 +1597,21 @@ function ClientDetail({ clientId, period, stripe, onBack, onChanged, onOpenProfi
                         <td style={TD}>
                           {l.type === "issued"
                             ? <Pill text="Credit issued" color={BAD} />
+                            : l.type === "removed" ? <Pill text="Credit taken away" color={MUTED} />
                             : <Pill text={l.source === "cover" ? "Paid for a booking" : "Credit used"} color={FREE} />}
                         </td>
                         <td style={TD}>{what}{l.appointment_at && <span style={{ color: FAINT, fontSize: 11.5 }}> · {day(l.appointment_at)}</span>}</td>
                         <td style={{ ...TD, color: l.reason ? INK : FAINT }}>{l.reason || "—"}</td>
                         <td style={{ ...TD, ...NUM, fontWeight: 700, color: l.amount ? INK : FAINT }}>
-                          {l.type === "used" ? money(-l.amount) : l.amount ? `+${money(l.amount)}` : "not billed"}
+                          {l.type !== "issued" ? money(-l.amount) : l.amount ? `+${money(l.amount)}` : "not billed"}
                         </td>
                         <td style={{ ...TD, textAlign: "right" }}>
+                          {l.type === "removed" && (
+                            <button disabled={busy} style={{ fontSize: 12.5, fontWeight: 600, color: BAD }}
+                              onClick={() => { if (window.confirm(`Give these ${money(l.amount)} of credits back?`)) act({ action: "delete_credit", id: l.id }, "Credits given back"); }}>
+                              Undo
+                            </button>
+                          )}
                           {l.type === "issued" && (
                             <button disabled={busy} style={{ fontSize: 12.5, fontWeight: 600, color: BAD }}
                               onClick={() => {

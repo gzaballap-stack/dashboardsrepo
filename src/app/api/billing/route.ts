@@ -22,7 +22,7 @@ import {
 //   GET ?view=recent&from=&to=   every client's appointments booked in that stretch
 //   POST { action: ... }     settings | profile | charge | void | credit |
 //                            uncredit | cancel | uncancel | add_credit |
-//                            delete_credit
+//                            remove_credits | delete_credit
 //
 // Charges go through Stripe (saved card, or an emailed invoice) or are recorded
 // by hand. Nothing here ever charges without an explicit `charge` action.
@@ -212,7 +212,10 @@ async function coverWithCredit(service: Service, clientId: string): Promise<numb
     ...appts.rows.filter(a => num(a.credit_amount) > 0 && a.credited_at).map(a => ({ at: a.credited_at as string, amount: num(a.credit_amount) })),
     ...credits.rows.filter(c => num(c.amount) > 0).map(c => ({ at: c.created_at as string, amount: num(c.amount) })),
   ];
-  const used = round2(charges.rows.filter(c => LIVE_CHARGE_STATUSES.includes(c.status as string)).reduce((t, c) => t + num(c.credit_applied), 0));
+  // Credit taken away again (a negative row) is gone like credit that was
+  // used: without it the bookings that follow would still be paid with it.
+  const takenAway = credits.rows.reduce((t, c) => t + Math.max(0, -num(c.amount)), 0);
+  const used = round2(charges.rows.filter(c => LIVE_CHARGE_STATUSES.includes(c.status as string)).reduce((t, c) => t + num(c.credit_applied), 0) + takenAway);
   const since = oldestOpenCredit(entries, used);
   if (!since) return 0;
 
@@ -672,9 +675,10 @@ export async function GET(req: Request) {
         type: 'issued', source: 'appointment', id: a.event_id, at: a.credited_at,
         amount: num(a.credit_amount), lead_name: a.lead_name, appointment_at: a.appointment_at, reason: a.credit_reason,
       })),
+      // A negative row is credit taken away again (`remove_credits`).
       ...credits.rows.map(c => ({
-        type: 'issued', source: 'manual', id: c.id, at: c.created_at,
-        amount: num(c.amount), lead_name: null, appointment_at: null, reason: c.reason,
+        type: num(c.amount) < 0 ? 'removed' : 'issued', source: 'manual', id: c.id, at: c.created_at,
+        amount: Math.abs(num(c.amount)), lead_name: null, appointment_at: null, reason: c.reason,
       })),
       ...charges.rows.filter(c => num(c.credit_applied) > 0 && LIVE_CHARGE_STATUSES.includes(c.status as string)).map(c => {
         const held = apptsByCharge.get(c.id as string) ?? [];
@@ -1466,6 +1470,40 @@ export async function POST(req: Request) {
     if (error) return dbError(error);
     const covered = await tryCover(service, clientId);
     return NextResponse.json({ success: true, covered });
+  }
+
+  /* ── take credits away: the client was given too many ── */
+  // Credits come in batches (a prepaid charge for 7, say), so taking away two
+  // cannot be done by removing a batch. This writes the opposite: a negative
+  // credit worth that many appointments. Taking away more than they still hold
+  // un-pays their most recent bookings paid with credit — those go back to
+  // Not tracked — and only when asked to (`uncover`).
+  if (action === 'remove_credits') {
+    const clientId = String(body.client_id ?? '');
+    const count = Number(body.count);
+    if (!clientId) return bad('client_id is required');
+    if (!Number.isInteger(count) || count < 1 || count > 1000) return bad('Enter how many credits');
+    const { data: client } = await service.from('clients').select('id, is_internal').eq('id', clientId).maybeSingle();
+    if (!client || client.is_internal) return bad('Client not found', 404);
+    const { data: s, error: settingsError } = await service.from('billing_clients').select('price_per_appointment').eq('client_id', clientId).maybeSingle();
+    if (settingsError) return dbError(settingsError);
+    const price = num(s?.price_per_appointment);
+    if (price <= 0) return bad('Set their price per appointment first');
+
+    const value = round2((toCents(price) * count) / 100);
+    const balance = await balanceOf(service, clientId);
+    if (value - balance > 0.005 && body.uncover !== true) {
+      return bad(`They only hold ${creditInAppointments(balance, price)} — refresh and try again`, 409);
+    }
+    if (!(await freeCredit(service, clientId, value))) return bad("They don't have that many credits to take away");
+    const typed = typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
+    const { error } = await service.from('billing_credits').insert({
+      client_id: clientId, amount: -value,
+      reason: typed || `Taken away — ${count} credit${count === 1 ? '' : 's'}`,
+      created_by: ctx.userId,
+    });
+    if (error) return dbError(error);
+    return NextResponse.json({ success: true, count, taken: value });
   }
 
   if (action === 'delete_credit') {

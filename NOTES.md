@@ -1,3 +1,22 @@
+## 2026-12-18 — Client Billing: Take Away Credits
+
+Owner: Super Floor Store And Remodeling had two credits too many; take them
+away so they hold none, and leave today's last booking not paid with credit.
+Their credits were all given in batches (prepaid 5, 5, 3, 7), so removing a
+batch would have un-paid a week of bookings. There was no way to take away two.
+
+- **Take Away Credits** (client page > Credits): a count, then a confirm line
+  in the page (no browser pop-up). Writes a **negative row** in
+  `billing_credits` worth count x their price (`remove_credits`). No database
+  change: `amount` never had a "more than zero" rule.
+- Taking away more than they hold un-pays their most recent bookings paid with
+  credit (back to Not Tracked), and says so before it does. Only with `uncover`.
+- Credit taken away counts as used when working out which bookings a credit
+  pays for (`coverWithCredit`), or the next booking would still be paid with it.
+- Credits tab: "Credit taken away" line with **Undo** (`delete_credit`), and a
+  "Taken away" total beside Issued / Used.
+- Checked: types, lint, build. No simulated run.
+
 ## 2026-12-17 — Client survey: one Create New Survey button, no page one first
 
 Owner: picking the service and price in the dashboard and then "Create Client
