@@ -1,3 +1,24 @@
+## 2026-12-18 — Client Billing: the Billed and Paid boxes open, client by client
+
+Owner: wanted to click the revenue box and see where it comes from per client,
+and asked why Facebook Ads + SMS add up to less than Paid.
+
+- **Billed** and **Paid** (all-clients page) are buttons ("By client"). They
+  open **Where the Money Comes From**: per client — Appointments Billed, Credits
+  Bought, Other Charges, Billed, Paid, Not Paid Yet, On Source Cards — with a
+  total row. A row opens the client.
+- Under it, **why the source cards differ**: Billed counts *charges made* in
+  the period; the cards count *appointments booked* in it, billed or paid with
+  credit, at their price. Credits bought are in Billed the day they are paid
+  and on the cards only as bookings use them; other charges are never on the
+  cards; a no-source appointment is on neither.
+- The list API gives each client `from_appointments` / `from_credits` /
+  `from_other` (a charge with appointments; a charge with none whose
+  description starts "Prepaid"; the rest) and `on_sources` / `no_source`.
+  No database change.
+- Checked: types, lint, build. Not run locally (local is V2, needs a sign-in);
+  looked at on V1 after going live.
+
 ## 2026-12-18 — Client survey: one link for the whole team
 
 Owner: "one link … send it to my employees, and they can go to that link each

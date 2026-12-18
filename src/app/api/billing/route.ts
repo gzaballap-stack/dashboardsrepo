@@ -726,7 +726,7 @@ export async function GET(req: Request) {
 
   /* ── every client ── */
   const readBilling = () => Promise.all([
-    readAll((a, b) => service.from('billing_charges').select('id, client_id, total, credit_applied, status, created_at').range(a, b)),
+    readAll((a, b) => service.from('billing_charges').select('id, client_id, total, credit_applied, status, created_at, description, appointment_count').range(a, b)),
     readAll((a, b) => service.from('billing_appointments').select(APPT_COLS).range(a, b)),
     readAll((a, b) => service.from('billing_credits').select('client_id, amount').range(a, b)),
   ]);
@@ -827,6 +827,13 @@ export async function GET(req: Request) {
     const bySource = sourcedBy.get(c.id) ?? [];
     const uncharged = (countedBy.get(c.id) ?? []).filter(e => !tracked.has(e.id as string)).length;
     const sum = (list: Row[]) => round2(list.reduce((t, r) => t + num(r.total), 0));
+    // Where the period's billed money comes from (the Billed box, opened):
+    // appointments billed, credits bought up front, anything else charged.
+    const live = mine.filter(r => ['pending', 'paid'].includes(r.status as string) && inPeriod(r.created_at));
+    const forAppointments = live.filter(r => num(r.appointment_count) > 0);
+    const forCredits = live.filter(r => num(r.appointment_count) === 0 && /^prepaid\b/i.test(String(r.description ?? '')));
+    const counted = bySource.filter(a => a.state === 'charged' || a.state === 'covered');
+    const worth = (list: typeof bySource) => round2(list.reduce((t, a) => t + a.price, 0));
     return {
       id: c.id, name: c.name, status: c.status, service: c.service ?? null,
       price,
@@ -844,6 +851,14 @@ export async function GET(req: Request) {
       uncharged_value: round2(uncharged * price),
       charged: sum(mine.filter(r => ['pending', 'paid'].includes(r.status as string) && inPeriod(r.created_at))),
       paid: sum(mine.filter(r => r.status === 'paid' && inPeriod(r.created_at))),
+      from_appointments: sum(forAppointments),
+      from_credits: sum(forCredits),
+      from_other: round2(sum(live) - sum(forAppointments) - sum(forCredits)),
+      // What the source cards count for this client: appointments booked in the
+      // period, billed or paid with credit, at their price — and the ones with
+      // no source, which are on neither card.
+      on_sources: worth(counted.filter(a => a.source !== 'unknown')),
+      no_source: worth(counted.filter(a => a.source === 'unknown')),
       outstanding: sum(mine.filter(r => r.status === 'pending')),
       // A bad appointment the client was given a credit for.
       credited: myAppts.filter(a => a.credited_at && !notBilled(a) && inPeriod(a.credited_at)).length,

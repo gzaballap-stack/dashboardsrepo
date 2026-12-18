@@ -35,6 +35,10 @@ type ClientRow = {
   appointments: number; uncharged: number; uncharged_value: number;
   charged: number; paid: number; outstanding: number; credited: number; balance: number;
   covered: number; credits_owed: number; cancelled: number;
+  /** The period's billed money, split: appointments billed, credits bought up front, anything else. */
+  from_appointments?: number; from_credits?: number; from_other?: number;
+  /** What the source cards count for this client, and what has no source (on neither card). */
+  on_sources?: number; no_source?: number;
   service: string | null; sms_appointments: number; ads_appointments: number; unknown_appointments: number;
   assumed_appointments?: number;
   /** Billed weekly: kept out of the daily list, dealt with on Saturday. */
@@ -267,14 +271,23 @@ const CHARGE_STATUS: Record<Charge["status"], { label: string; color: string }> 
 
 /* ── small pieces ─────────────────────────────────────────────────────────── */
 
-function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" | "bad" | "warn" }) {
-  return (
-    <div style={{ ...PANEL, padding: "14px 16px" }}>
-      <p style={{ fontSize: 11, fontWeight: 600, color: MUTED, marginBottom: 8 }}>{label}</p>
-      <p style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em", color: tone === "good" ? GOOD : tone === "bad" ? BAD : tone === "warn" ? WARN : INK }}>{value}</p>
-      {sub && <p style={{ fontSize: 11, color: FAINT, marginTop: 6 }}>{sub}</p>}
-    </div>
+function Tile({ label, value, sub, tone, onClick }: { label: string; value: string; sub?: string; tone?: "good" | "bad" | "warn"; onClick?: () => void }) {
+  const body = (<>
+    <p style={{ fontSize: 11, fontWeight: 600, color: MUTED, marginBottom: 8 }}>{label}</p>
+    <p style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em", color: tone === "good" ? GOOD : tone === "bad" ? BAD : tone === "warn" ? WARN : INK }}>{value}</p>
+    {sub && <p style={{ fontSize: 11, color: FAINT, marginTop: 6 }}>{sub}</p>}
+  </>);
+  // A box that opens what it is made of.
+  if (onClick) return (
+    <button onClick={onClick} title="See where this comes from, client by client"
+      style={{ ...PANEL, padding: "14px 16px", textAlign: "left", cursor: "pointer", display: "block", width: "100%" }}
+      onMouseEnter={e => { e.currentTarget.style.boxShadow = "0 0 0 2px rgba(0,0,0,0.14)"; }}
+      onMouseLeave={e => { e.currentTarget.style.boxShadow = ""; }}>
+      {body}
+      <p style={{ fontSize: 11, fontWeight: 600, color: MUTED, marginTop: 6 }}>By client →</p>
+    </button>
   );
+  return <div style={{ ...PANEL, padding: "14px 16px" }}>{body}</div>;
 }
 
 const TILE_GRID: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 };
@@ -352,6 +365,89 @@ const LABEL: React.CSSProperties = { fontSize: 11.5, fontWeight: 600, color: MUT
 
 const SOURCE_LABEL: Record<Source, string> = { ads: "FB Ads", sms: "SMS", unknown: "No source" };
 const SOURCE_COLOR: Record<Source, string> = { ads: "#2b5fad", sms: "#7a3fb0", unknown: FAINT };
+
+// The Billed / Paid box, opened: every client's share of the period's money and
+// what it was for. Billed counts charges made in the period; the source cards
+// count appointments booked in it — the last column and the note show the gap.
+function RevenueModal({ rows, periodLabel, sourcesTotal, onOpenClient, onClose }: {
+  rows: ClientRow[]; periodLabel: string; sourcesTotal: number | null; onOpenClient: (id: string) => void; onClose: () => void;
+}) {
+  const n = (v: number | undefined) => v ?? 0;
+  const list = rows.filter(c => c.charged > 0 || c.paid > 0 || n(c.on_sources) > 0 || n(c.no_source) > 0)
+    .sort((a, b) => b.charged - a.charged || a.name.localeCompare(b.name));
+  const add = (pick: (c: ClientRow) => number) => Math.round(list.reduce((t, c) => t + pick(c), 0) * 100) / 100;
+  const total = {
+    appointments: add(c => n(c.from_appointments)), credits: add(c => n(c.from_credits)), other: add(c => n(c.from_other)),
+    charged: add(c => c.charged), paid: add(c => c.paid), sources: add(c => n(c.on_sources)), noSource: add(c => n(c.no_source)),
+  };
+  const cell = (v: number, strong = false): React.CSSProperties => ({ ...TD, ...NUM, color: v ? INK : FAINT, fontWeight: strong ? 700 : 400 });
+  const line = (label: string, value: string, hint: string) => (
+    <div style={{ display: "flex", gap: 12, alignItems: "baseline", fontSize: 12.5, lineHeight: 1.5 }}>
+      <span style={{ width: 86, flexShrink: 0, textAlign: "right", fontWeight: 700, color: INK, fontVariantNumeric: "tabular-nums" }}>{value}</span>
+      <span style={{ color: MUTED }}><strong style={{ color: INK, fontWeight: 600 }}>{label}</strong>{` — ${hint}`}</span>
+    </div>
+  );
+  return (
+    <Modal title="Where the Money Comes From" sub={`Every charge made ${periodLabel === "all time" ? "so far" : periodLabel}, client by client`} onClose={onClose} width={980}>
+      <div style={{ ...PANEL, padding: 12 }}>
+        {list.length === 0 ? <p style={{ fontSize: 13, color: MUTED, padding: "18px 8px" }}>Nothing billed in this period.</p> : (
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 820 }}>
+              <thead>
+                <tr>
+                  <th style={TH}>Client</th>
+                  <th style={{ ...TH, ...NUM }} title="Appointments billed by card, invoice or recorded by hand">Appointments Billed</th>
+                  <th style={{ ...TH, ...NUM }} title="Credits the client paid for up front (Give Credits)">Credits Bought</th>
+                  <th style={{ ...TH, ...NUM }} title="Charge Another Amount: setup fees and anything else">Other Charges</th>
+                  <th style={{ ...TH, ...NUM }}>Billed</th>
+                  <th style={{ ...TH, ...NUM }}>Paid</th>
+                  <th style={{ ...TH, ...NUM }} title="Billed in this period and not paid yet">Not Paid Yet</th>
+                  <th style={{ ...TH, ...NUM }} title="What the Facebook Ads and SMS cards count for this client: appointments booked in this period, billed or paid with credit">On Source Cards</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map(c => (
+                  <tr key={c.id} onClick={() => onOpenClient(c.id)} style={{ cursor: "pointer" }}
+                    onMouseEnter={e => { e.currentTarget.style.background = "rgba(0,0,0,0.025)"; }}
+                    onMouseLeave={e => { e.currentTarget.style.background = ""; }}>
+                    <td style={{ ...TD, fontWeight: 600 }}>
+                      <button onClick={e => { e.stopPropagation(); onOpenClient(c.id); }} style={{ fontWeight: 600, color: INK, textAlign: "left" }}>{displayName(c.name)}</button>
+                    </td>
+                    <td style={cell(n(c.from_appointments))}>{money(n(c.from_appointments))}</td>
+                    <td style={cell(n(c.from_credits))}>{money(n(c.from_credits))}</td>
+                    <td style={cell(n(c.from_other))}>{money(n(c.from_other))}</td>
+                    <td style={cell(c.charged, true)}>{money(c.charged)}</td>
+                    <td style={{ ...cell(c.paid), color: c.paid ? GOOD : FAINT }}>{money(c.paid)}</td>
+                    <td style={{ ...cell(c.charged - c.paid), color: c.charged - c.paid > 0.005 ? WARN : FAINT }}>{money(Math.max(0, c.charged - c.paid))}</td>
+                    <td style={cell(n(c.on_sources))}>
+                      {money(n(c.on_sources))}
+                      {n(c.no_source) > 0 && <span style={{ display: "block", fontSize: 11, color: FAINT, whiteSpace: "nowrap" }}>{`+${money(n(c.no_source))} no source`}</span>}
+                    </td>
+                  </tr>
+                ))}
+                <tr>
+                  <td style={{ ...TD, fontWeight: 700, borderTop: "2px solid rgba(0,0,0,0.12)" }}>Total</td>
+                  {[total.appointments, total.credits, total.other, total.charged, total.paid, Math.max(0, total.charged - total.paid), total.sources].map((v, i) => (
+                    <td key={i} style={{ ...TD, ...NUM, fontWeight: 700, borderTop: "2px solid rgba(0,0,0,0.12)" }}>{money(v)}</td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      <div style={{ ...PANEL, padding: 14, display: "flex", flexDirection: "column", gap: 6 }}>
+        <p style={{ fontSize: 12.5, fontWeight: 700, color: INK, marginBottom: 2 }}>Why the Facebook Ads and SMS cards show a different total</p>
+        {line("Billed", money(total.charged), "charges made in this period, whatever they were for")}
+        {line("Source cards", money(sourcesTotal ?? total.sources), "appointments booked in this period, billed or paid with credit, at their price")}
+        {total.credits > 0 && line("Credits bought", money(total.credits), "in Billed the day they are paid for; on the source cards only as bookings use them")}
+        {total.other > 0 && line("Other charges", money(total.other), "in Billed; never on the source cards")}
+        {total.noSource > 0 && line("No source", money(total.noSource), "appointments with no source recorded; on neither card")}
+        <p style={{ fontSize: 12, color: FAINT, marginTop: 2 }}>An appointment booked in an earlier period and billed in this one is in Billed, not on the cards.</p>
+      </div>
+    </Modal>
+  );
+}
 
 function ReturnCard({ source, r, smsSent }: { source: "ads" | "sms"; r: SourceReturn; smsSent: number }) {
   const line = (label: string, value: string, strong?: boolean, color?: string) => (
@@ -1656,6 +1752,7 @@ export default function ClientBilling({ openClientId, onOpenProfitLoss }: {
   const [openId, setOpenId] = useState<string | null>(openClientId ?? null);
   const [returns, setReturns] = useState<Returns | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);   // the Billed / Paid box, opened by client
   const [todayTick, setTodayTick] = useState(0);
 
   const [version, setVersion] = useState(0);
@@ -1742,11 +1839,17 @@ export default function ClientBilling({ openClientId, onOpenProfitLoss }: {
         <div style={TILE_GRID}>
           <Tile label="Not Tracked" value={String(totals.uncharged)} tone={totals.uncharged > 0 ? "warn" : undefined}
             sub={totals.uncharged === 0 ? "every appointment is dealt with" : `${money(totals.value)} if billed · ${periodLabel}`} />
-          <Tile label="Billed" value={money(totals.charged)} sub={periodLabel} />
-          <Tile label="Paid" value={money(totals.paid)} sub={periodLabel} tone={totals.paid > 0 ? "good" : undefined} />
+          <Tile label="Billed" value={money(totals.charged)} sub={periodLabel} onClick={() => setSplitOpen(true)} />
+          <Tile label="Paid" value={money(totals.paid)} sub={periodLabel} tone={totals.paid > 0 ? "good" : undefined} onClick={() => setSplitOpen(true)} />
           <Tile label="Awaiting Payment" value={money(totals.outstanding)} sub="invoices not paid yet" tone={totals.outstanding > 0 ? "warn" : undefined} />
           <Tile label="Credits Still Owed" value={plural(totals.owed, "appointment")} sub={`${money(totals.balance)} · bookings that won't be billed`} tone={totals.balance > 0 ? "warn" : undefined} />
         </div>
+
+        {splitOpen && (
+          <RevenueModal rows={rows} periodLabel={periodLabel}
+            sourcesTotal={returns ? Math.round((returns.ads.revenue + returns.sms.revenue) * 100) / 100 : null}
+            onOpenClient={id => { setSplitOpen(false); setOpenId(id); }} onClose={() => setSplitOpen(false)} />
+        )}
 
         {totals.uncharged > 0 && (
           <Notice tone="warn">
